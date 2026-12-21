@@ -1,0 +1,15 @@
+idf_component_register(
+    SRC_DIRS
+        "src/boards"
+        "src/peripherals"
+        "src/indev"
+    INCLUDE_DIRS
+        "src/boards"
+        "src"
+        "include"
+    REQUIRES
+        iot_button
+        esp_lcd
+        bus
+        i2c_devices
+        nvs_flash)

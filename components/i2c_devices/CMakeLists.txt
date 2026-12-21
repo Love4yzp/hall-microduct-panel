@@ -1,0 +1,9 @@
+idf_component_register(
+    SRC_DIRS
+        "touch_panel"
+        "io_expander"
+    INCLUDE_DIRS
+        "touch_panel/include"
+        "io_expander"
+    REQUIRES
+        bsp)

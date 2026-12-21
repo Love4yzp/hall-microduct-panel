@@ -1,0 +1,23 @@
+#!/bin/sh
+# Single entry point for the SenseCAP Indicator firmware tooling.
+#
+#   ./dev build | fullclean | flash | monitor -> ESP32-S3 (ESP-IDF)
+#   ./dev rp2040 build | upload | monitor     -> RP2040 coprocessor (PlatformIO)
+#   ./dev sim | sim-shot                      -> PC simulator (CMake + SDL2)
+#
+# ESP-IDF activation: only the ESP32-S3 commands need it. If `idf.py` is not
+# already on PATH, this sources ESP-IDF from $IDF_PATH (set in your shell
+# profile / CI; never committed). It does NOT hardcode an install path.
+case "$1" in
+  build|fullclean|flash|monitor)
+    if ! command -v idf.py >/dev/null 2>&1; then
+      : "${IDF_PATH:?ESP-IDF not active. Set IDF_PATH (or run get_idf), then retry}"
+      . "$IDF_PATH/export.sh" >/dev/null
+    fi
+    ;;
+  *)
+    : # rp2040/rp, --help, no args, or unknown: no ESP-IDF activation needed.
+    ;;
+esac
+
+exec python3 "$(dirname "$0")/scripts/dev.py" "$@"

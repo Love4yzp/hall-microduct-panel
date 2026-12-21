@@ -1,0 +1,69 @@
+menu "Board Configuration"
+
+    choice LCD_BOARD
+        prompt "Select LCD Board"
+        default LCD_BOARD_SENSECAP_INDICATOR_D1
+    config LCD_BOARD_SENSECAP_INDICATOR_D1
+        bool "SenseCAP Indicator D1/D1S/D1L/D1Pro"
+    endchoice
+
+    choice SENSECAP_INDICATOR_SCREEN
+        depends on LCD_BOARD_SENSECAP_INDICATOR_D1
+        prompt "Select the screen type for SenseCAP Indicator boards"
+        default SENSECAP_INDICATOR_SCREEN_GX
+    config SENSECAP_INDICATOR_SCREEN_GX
+        bool "GuanXian 4.0 inch RGB (SPI+RGB)"
+    config SENSECAP_INDICATOR_SCREEN_DX
+        bool "DaXian 4.0 inch RGB (RGB only)"
+    endchoice
+
+    config LCD_EVB_SCREEN_WIDTH
+        int
+        default 480
+
+    config LCD_EVB_SCREEN_HEIGHT
+        int
+        default 480
+
+    choice LCD_EVB_SCREEN_ROTATION
+        prompt "Set rotation of lcd and touch"
+        default LCD_EVB_SCREEN_ROTATION_0
+        config LCD_EVB_SCREEN_ROTATION_0
+            bool "Rotate 0"
+        config LCD_EVB_SCREEN_ROTATION_90
+            bool "Rotate 90"
+        config LCD_EVB_SCREEN_ROTATION_180
+            bool "Rotate 180"
+        config LCD_EVB_SCREEN_ROTATION_270
+            bool "Rotate 270"
+    endchoice
+
+    config LCD_EVB_SCREEN_FREQ
+        int "Frequency of lcd pclk"
+        default 18
+
+    config LCD_AVOID_TEAR
+        depends on LCD_EVB_SCREEN_ROTATION_0
+        bool "Avoid tearing effect"
+        default "n"
+
+    choice LCD_LVGL_MODE
+        depends on LCD_AVOID_TEAR
+        prompt "Select lvgl mode for avoiding tearing"
+        default LCD_LVGL_FULL_REFRESH
+        config LCD_LVGL_FULL_REFRESH
+            bool "full refresh with two frame psram buffer"
+        config LCD_LVGL_DIRECT_MODE
+            bool "direct mode with two frame psram buffer"
+    endchoice
+
+    config LCD_TASK_PRIORITY
+        depends on LCD_AVOID_TEAR
+        int "Priority of lcd refresh task"
+        default 5
+
+    config LCD_TASK_REFRESH_TIME
+        depends on LCD_AVOID_TEAR
+        int "Screen refresh period(ms)"
+        default 40
+endmenu
