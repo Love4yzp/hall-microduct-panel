@@ -30,6 +30,10 @@ int indicator_model_init(void) {
 	indicator_cmd_init();
 #endif
 
+#ifdef SHOWROOM_H
+	ESP_ERROR_CHECK(showroom_model_init());
+#endif
+
 #ifdef HA_H
 	ESP_ERROR_CHECK(entity_core_init() ? ESP_OK : ESP_FAIL);
 	indicator_ha_model_init();

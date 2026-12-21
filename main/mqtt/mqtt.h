@@ -40,6 +40,8 @@ typedef struct {
     char topic[64];
     char data[256];
     size_t data_len;
+    int qos;
+    int retain;
 } mqtt_data_t;
 
 typedef struct {
@@ -79,6 +81,13 @@ void mqtt_instance_connected(
 void mqtt_instance_stop(instance_mqtt *instance);
 esp_err_t mqtt_publish_enqueue(
     instance_mqtt *instance, const char *topic, const char *data, size_t data_len);
+esp_err_t mqtt_publish_enqueue_ex(
+    instance_mqtt *instance,
+    const char *topic,
+    const char *data,
+    size_t data_len,
+    int qos,
+    int retain);
 int  indicator_mqtt_init(void);
 bool get_mqtt_net_flag(void);
 

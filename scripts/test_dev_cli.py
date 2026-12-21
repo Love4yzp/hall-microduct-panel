@@ -148,20 +148,15 @@ class DevCliTests(unittest.TestCase):
             with mock.patch("dev.subprocess.run", side_effect=fake_run):
                 self.assertEqual(dev.cmd_sim_shot(args), 0)
 
-            self.assertEqual(len(calls), 6)  # configure + build + 4 captures
+            self.assertEqual(len(calls), 2 + len(dev.SIM_SHOT_TARGETS))
             shot_calls = calls[2:]
-            expected = [
-                ("tile0.png", "SIM_TILE", "0"),
-                ("tile1.png", "SIM_TILE", "1"),
-                ("tile2.png", "SIM_TILE", "2"),
-                ("settings.png", "SIM_OPEN_SETTINGS", "1"),
-            ]
-            for (cmd, env), (name, key, val) in zip(shot_calls, expected):
+            for (cmd, env), (name, extra_env) in zip(shot_calls, dev.SIM_SHOT_TARGETS):
                 self.assertEqual(cmd, [str(dev.sim_binary_path(build_dir.resolve()))])
                 assert env is not None
                 self.assertEqual(env["SDL_VIDEODRIVER"], "dummy")
                 self.assertEqual(env["SIM_SCREENSHOT"], str(output_dir.resolve() / name))
-                self.assertEqual(env[key], val)
+                for key, val in extra_env.items():
+                    self.assertEqual(env[key], val)
 
 
 class FakePopen:

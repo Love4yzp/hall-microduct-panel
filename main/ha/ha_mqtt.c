@@ -6,6 +6,7 @@
 #include "ha_tls.h"
 #include "home_assistant_config.h"
 #include "mqtt.h"
+#include "showroom.h"
 #include "esp_log.h"
 #include "esp_event.h"
 #include "esp_crt_bundle.h"
@@ -42,6 +43,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         case MQTT_EVENT_DISCONNECTED:
             ESP_LOGI(TAG, "MQTT_EVENT_DISCONNECTED");
             instance_ptr->mqtt_connected_flag = false;
+            showroom_mqtt_on_disconnected();
             break;
         case MQTT_EVENT_SUBSCRIBED:
             ESP_LOGI(TAG, "MQTT_EVENT_SUBSCRIBED, msg_id=%d", event->msg_id);
@@ -58,6 +60,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             ESP_LOGD(TAG, "MQTT_EVENT_DATA: DATA=%.*s", event->data_len, event->data);
             ha_sensor_on_mqtt_data(event->topic, event->topic_len, event->data, event->data_len);
             ha_switch_on_mqtt_data(event->topic, event->topic_len, event->data, event->data_len);
+            showroom_mqtt_on_data(
+                event->topic, event->topic_len,
+                event->data, event->data_len,
+                event->current_data_offset, event->total_data_len);
             break;
         case MQTT_EVENT_ERROR:
             ESP_LOGI(TAG, "MQTT_EVENT_ERROR");
@@ -81,6 +87,7 @@ static void _mqtt_ha_connected(instance_mqtt *instance)
 {
     ha_sensor_subscribe(instance->mqtt_client);
     ha_switch_subscribe(instance->mqtt_client);
+    showroom_mqtt_on_connected(instance->mqtt_client);
 }
 
 static void _mqtt_ha_stop(instance_mqtt *instance)
@@ -165,11 +172,20 @@ static void _mqtt_ha_start(instance_mqtt *instance)
         ESP_LOGE(TAG, "Failed to allocate MQTT configuration");
         return;
     }
+    const char *lwt_topic = showroom_mqtt_lwt_topic();
     *instance->mqtt_cfg = (esp_mqtt_client_config_t){
         .broker.address.uri = hf_cfg.broker_url,
         .credentials.client_id = hf_cfg.client_id,
         .credentials.username = hf_cfg.username,
         .credentials.authentication.password = hf_cfg.password,
+        .buffer.size = 2560,
+        .session.last_will = {
+            .topic = lwt_topic,
+            .msg = lwt_topic ? "0" : NULL,
+            .msg_len = lwt_topic ? 1 : 0,
+            .qos = 1,
+            .retain = 1,
+        },
     };
 
     /* TLS trust wiring — only for mqtts:// URLs; plaintext mqtt:// is untouched.

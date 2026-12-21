@@ -156,6 +156,18 @@ struct view_data_ha_switch_publish_result {
     bool     accepted;
 };
 
+/* ── Showroom QA Controller ───────────────────────────────────────────────── */
+
+struct view_data_showroom_state {
+    uint32_t revision;
+};
+
+struct view_data_showroom_cmd {
+    uint8_t kind;
+    char    mode[24];
+    bool    on;
+};
+
 /* ── View-event interface contract ───────────────────────────────────────── */
 
 /*
@@ -203,6 +215,8 @@ enum view_event_id {
     VIEW_EVENT_HA_SWITCH_ST,             // struct view_data_ha_switch_command; command
     VIEW_EVENT_HA_SWITCH_SET,            // struct view_data_ha_switch_data; keyed state
     VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT, // struct view_data_ha_switch_publish_result; command result
+    VIEW_EVENT_SHOWROOM_STATE,           // struct view_data_showroom_state; state
+    VIEW_EVENT_SHOWROOM_CMD,             // struct view_data_showroom_cmd; command
 
     VIEW_EVENT_ALL,
 };

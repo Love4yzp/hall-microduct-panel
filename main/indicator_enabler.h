@@ -23,6 +23,8 @@
 
 #include "ha.h"
 
+#include "showroom.h"
+
 #include "pages.h"
 
 #endif /*INDICATOR_INCLUDES_H*/

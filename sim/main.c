@@ -22,6 +22,7 @@
 #include "wifi/wifi_view.h"
 
 #include "mock/mock_sensors.h"
+#include "mock/mock_showroom.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -100,6 +101,7 @@ int main(void)
 
     /* 4. Start mock data injection */
     mock_sensors_start();
+    mock_showroom_start();
 
     printf("[sim] entering main loop\n");
 
