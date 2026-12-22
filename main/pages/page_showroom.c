@@ -240,7 +240,8 @@ static void on_preflight_clicked(lv_event_t *e)
 static void on_mode_clicked(lv_event_t *e)
 {
     uintptr_t idx = (uintptr_t)lv_event_get_user_data(e);
-    struct showroom_snapshot snap;
+    /* Large (several KB): keep off task stacks, refilled on every call. */
+    static struct showroom_snapshot snap;
     if (!showroom_store_get_snapshot(&snap) || idx >= snap.mode_count) {
         return;
     }
@@ -980,7 +981,8 @@ static void on_showroom_state_event(
         return;
     }
 
-    struct showroom_snapshot snap;
+    /* Large (several KB): keep off task stacks, refilled on every call. */
+    static struct showroom_snapshot snap;
     if (!showroom_store_get_snapshot(&snap)) {
         return;
     }
@@ -1070,7 +1072,8 @@ void page_showroom_create(lv_obj_t *tile)
         off_card, "请检查网络或控制器服务", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
 
     /* Apply initial snapshot */
-    struct showroom_snapshot snap;
+    /* Large (several KB): keep off task stacks, refilled on every call. */
+    static struct showroom_snapshot snap;
     if (showroom_store_get_snapshot(&snap)) {
         apply_snapshot_locked(&snap);
     }
