@@ -1839,8 +1839,8 @@ class PagesContractTests(unittest.TestCase):
         entries = extract_top_level_brace_entries(table_block)
         self.assertEqual(
             len(entries),
-            3,
-            f"Default page table must register exactly 3 pages, got {len(entries)}",
+            2,
+            f"Default page table must register 2 showroom pages, got {len(entries)}",
         )
 
         extracted_ids: list[str] = []
@@ -1854,15 +1854,14 @@ class PagesContractTests(unittest.TestCase):
 
         self.assertEqual(
             extracted_ids,
-            ["ha_data", "ha_ctrl", "ha_mix"],
-            "Default pages must be registered in order: ha_data, ha_ctrl, ha_mix",
+            ["showroom", "showroom_maint"],
+            "Default pages must be registered in order: showroom, showroom_maint",
         )
 
-        self.assertIn("page_sensor_data_create", entries[0])
-        self.assertIn("page_sensor_data_subscribe", entries[0])
-        self.assertIn("page_ha_ctrl_create", entries[1])
-        self.assertIn("page_ha_mix_create", entries[2])
-        self.assertIn("page_ha_mix_subscribe", entries[2])
+        self.assertIn("page_showroom_create", entries[0])
+        self.assertIn("page_showroom_subscribe", entries[0])
+        self.assertIn("page_showroom_maint_create", entries[1])
+        self.assertIn("page_showroom_maint_subscribe", entries[1])
 
         reg_body = extract_function_body(pages_c_code, "pages_register_all")
         self.assertIn(

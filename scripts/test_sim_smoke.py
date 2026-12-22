@@ -423,6 +423,7 @@ class SimHeadlessSmokeTests(unittest.TestCase):
             base_env = os.environ.copy()
             for leaked_key in (
                 "SIM_TILE",
+                "SIM_SHOWROOM_STATE",
                 "SIM_OPEN_SETTINGS",
                 "SIM_SCREENSHOT",
                 "SIM_SCREENSHOT_LAYER",
@@ -432,10 +433,11 @@ class SimHeadlessSmokeTests(unittest.TestCase):
             base_env["SDL_AUDIODRIVER"] = "dummy"
 
             cases: list[tuple[str, dict[str, str]]] = [
-                ("tile0", {"SIM_TILE": "0"}),
-                ("tile1", {"SIM_TILE": "1"}),
-                ("tile2", {"SIM_TILE": "2"}),
-                ("settings", {"SIM_OPEN_SETTINGS": "1"}),
+                ("showroom_ready", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready"}),
+                ("showroom_running", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running"}),
+                ("showroom_result", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result"}),
+                ("showroom_maint", {"SIM_TILE": "1", "SIM_SHOWROOM_STATE": "ready"}),
+                ("settings", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
             ]
 
             rendered_rgb: dict[str, bytes] = {}

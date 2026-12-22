@@ -88,6 +88,7 @@
 #define LV_USE_CHART    1
 #define LV_USE_KEYBOARD 1
 #define LV_USE_SPAN     0
+#define LV_USE_QRCODE   1
 
 /* Off-screen render to a buffer — used by the sim's headless screenshot path. */
 #define LV_USE_SNAPSHOT 1

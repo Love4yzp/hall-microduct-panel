@@ -36,14 +36,18 @@ extern "C" {
 
 /* Font tokens. */
 LV_FONT_DECLARE(ui_font_font0);
+LV_FONT_DECLARE(ui_font_zh18);
+LV_FONT_DECLARE(ui_font_zh24);
 LV_FONT_DECLARE(lv_font_montserrat_18);
 LV_FONT_DECLARE(lv_font_montserrat_24);
 LV_FONT_DECLARE(lv_font_montserrat_26);
 
-#define UI_FONT_TITLE (&ui_font_font0)
-#define UI_FONT_VALUE (&lv_font_montserrat_26)
-#define UI_FONT_UNIT  (&lv_font_montserrat_24)
-#define UI_FONT_LABEL (&lv_font_montserrat_18)
+#define UI_FONT_TITLE    (&ui_font_font0)
+#define UI_FONT_VALUE    (&lv_font_montserrat_26)
+#define UI_FONT_UNIT     (&lv_font_montserrat_24)
+#define UI_FONT_LABEL    (&lv_font_montserrat_18)
+#define UI_FONT_ZH_BODY  (&ui_font_zh18)
+#define UI_FONT_ZH_TITLE (&ui_font_zh24)
 
 /* Shared static styles initialized once by page_style_init(). */
 extern lv_style_t g_style_card;

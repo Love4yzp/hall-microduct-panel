@@ -45,10 +45,15 @@ SIM_BUILD_DIR = SIM_DIR / "build"
 SIM_SHOT_DIR = SIM_BUILD_DIR / "screenshots"
 MANAGED_LVGL_DIR = ROOT / "managed_components" / "lvgl__lvgl"
 SIM_SHOT_TARGETS: tuple[tuple[str, dict[str, str]], ...] = (
-    ("tile0.png", {"SIM_TILE": "0"}),
-    ("tile1.png", {"SIM_TILE": "1"}),
-    ("tile2.png", {"SIM_TILE": "2"}),
-    ("settings.png", {"SIM_OPEN_SETTINGS": "1"}),
+    ("showroom_idle.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "idle"}),
+    ("showroom_preflight.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "preflight"}),
+    ("showroom_ready.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready"}),
+    ("showroom_running.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running"}),
+    ("showroom_aborting.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "aborting"}),
+    ("showroom_result.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result"}),
+    ("showroom_locked.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "locked"}),
+    ("showroom_maint.png", {"SIM_TILE": "1", "SIM_SHOWROOM_STATE": "ready"}),
+    ("settings.png", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
 )
 PYTHON_ENV_MISMATCH_MARKERS = (
     "is currently active in the environment while the project was configured with",
@@ -271,6 +276,8 @@ def cmd_sim(args: argparse.Namespace) -> int:
     env = os.environ.copy()
     if args.tile is not None:
         env["SIM_TILE"] = str(args.tile)
+    if getattr(args, "showroom_state", None):
+        env["SIM_SHOWROOM_STATE"] = str(args.showroom_state)
     if args.settings:
         env["SIM_OPEN_SETTINGS"] = "1"
 
@@ -294,6 +301,7 @@ def cmd_sim_shot(args: argparse.Namespace) -> int:
         shot_path = output_dir / filename
         env = os.environ.copy()
         env.pop("SIM_TILE", None)
+        env.pop("SIM_SHOWROOM_STATE", None)
         env.pop("SIM_OPEN_SETTINGS", None)
         env.pop("SIM_SCREENSHOT_LAYER", None)
         env["SDL_VIDEODRIVER"] = "dummy"
@@ -377,7 +385,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sim.add_argument("--clean", action="store_true", help="wipe sim build dir before configuring")
     p_sim.add_argument("--build-only", action="store_true", help="build simulator without launching it")
-    p_sim.add_argument("--tile", type=int, choices=(0, 1, 2), help="initial nav tile (0, 1, or 2)")
+    p_sim.add_argument("--tile", type=int, choices=(0, 1, 2), help="initial nav tile (0=showroom, 1=maint)")
+    p_sim.add_argument(
+        "--showroom-state",
+        choices=("idle", "preflight", "ready", "running", "aborting", "result", "locked", "offline"),
+        help="initial showroom sample state JSON",
+    )
     p_sim.add_argument("--settings", action="store_true", help="open Settings modal at startup")
     p_sim.set_defaults(func=cmd_sim, ensure=ensure_sim)
 

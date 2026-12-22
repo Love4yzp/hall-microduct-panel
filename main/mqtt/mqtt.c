@@ -92,8 +92,13 @@ void mqtt_instance_stop(instance_mqtt *instance) {
     }
 }
 
-esp_err_t mqtt_publish_enqueue(
-    instance_mqtt *instance, const char *topic, const char *data, size_t data_len) {
+esp_err_t mqtt_publish_enqueue_ex(
+    instance_mqtt *instance,
+    const char *topic,
+    const char *data,
+    size_t data_len,
+    int qos,
+    int retain) {
     if (!instance || !topic || !data) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -101,7 +106,12 @@ esp_err_t mqtt_publish_enqueue(
         return ESP_ERR_INVALID_STATE;
     }
 
-    mqtt_data_t message = {.instance = instance, .data_len = data_len};
+    mqtt_data_t message = {
+        .instance = instance,
+        .data_len = data_len,
+        .qos = qos,
+        .retain = retain,
+    };
     size_t topic_len = strnlen(topic, sizeof(message.topic));
     if (topic_len == 0 || topic_len == sizeof(message.topic)) {
         return ESP_ERR_INVALID_ARG;
@@ -119,6 +129,11 @@ esp_err_t mqtt_publish_enqueue(
         ESP_LOGW(TAG, "MQTT publish queue full or unavailable: %d", err);
     }
     return err;
+}
+
+esp_err_t mqtt_publish_enqueue(
+    instance_mqtt *instance, const char *topic, const char *data, size_t data_len) {
+    return mqtt_publish_enqueue_ex(instance, topic, data, data_len, 0, 0);
 }
 
 static void _wifi_event_handler(
@@ -190,7 +205,7 @@ static void mqtt_publish_interface(const mqtt_data_t *message) {
 
     int message_id = esp_mqtt_client_publish(
         instance->mqtt_client, message->topic, message->data,
-        (int)message->data_len, 0, 0);
+        (int)message->data_len, message->qos, message->retain);
     if (message_id < 0) {
         ESP_LOGW(TAG, "MQTT publish failed: %d", message_id);
     }

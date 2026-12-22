@@ -2,33 +2,28 @@
 
 #include "lv_port.h"
 #include "nav.h"
-#include "page_ha_ctrl.h"
-#include "page_ha_mix.h"
-#include "page_sensor_data.h"
+#include "page_showroom.h"
+#include "page_showroom_maint.h"
 #include "page_style.h"
 
 #include <stddef.h>
 
 /*
- * Default business page table — controls swipe order in both firmware and the
- * desktop simulator. To add a page, create main/pages/page_<name>.[ch] and
- * append an entry here.
+ * Default business page table — Showroom QA Controller priority.
+ * Original HA page sources (page_sensor_data, page_ha_ctrl, page_ha_mix) remain
+ * preserved in main/pages/ for reuse, while the active tile table exposes only
+ * the showroom remote and maintenance pages to avoid confusing visitors.
  */
 static const nav_page_desc_t k_default_pages[] = {
     {
-        .id = "ha_data",
-        .create = page_sensor_data_create,
-        .subscribe = page_sensor_data_subscribe,
+        .id = "showroom",
+        .create = page_showroom_create,
+        .subscribe = page_showroom_subscribe,
     },
     {
-        .id = "ha_ctrl",
-        .create = page_ha_ctrl_create,
-        .subscribe = NULL,
-    },
-    {
-        .id = "ha_mix",
-        .create = page_ha_mix_create,
-        .subscribe = page_ha_mix_subscribe,
+        .id = "showroom_maint",
+        .create = page_showroom_maint_create,
+        .subscribe = page_showroom_maint_subscribe,
     },
 };
 

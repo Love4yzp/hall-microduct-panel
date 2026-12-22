@@ -39,6 +39,7 @@ View initialization creates the dynamic `nav` tileview, display and HA config mo
 | Task | Start Here |
 | --- | --- |
 | Customizing pages, entities, palette, icons, or fonts | `docs/customize-template.md` |
+| Showroom QA remote (MQTT `mdqa-showroom/v1` client) | contract: `tools/showroom/PROTOCOL.md` in suharvest/microduck-factory-qa (single source; read it, do not copy), `main/showroom/`, `main/pages/page_showroom*.c`; CJK charset from the runner lives in `main/showroom/runner_glyphs.txt`, regenerate fonts with `scripts/generate_showroom_fonts.py --runner-glyphs <file>` |
 | Boot order | `main/main.c` |
 | Runtime module wiring | `main/indicator_model.c`, `main/indicator_view.c` |
 | Shared event ids and payloads | `main/view_data_types.h` |

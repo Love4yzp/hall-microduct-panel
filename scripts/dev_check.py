@@ -42,6 +42,7 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("COBS framing", ["python3", "scripts/test_cobs.py"]),
     ("Utility helpers", ["python3", "scripts/test_indicator_util.py"]),
     ("Sensor model parser & cache", ["python3", "scripts/test_sensor_model.py"]),
+    ("Showroom protocol & tracker", ["python3", "scripts/test_showroom_protocol.py"]),
     ("RP2040 protocol constants", ["python3", "scripts/verify_rp2040_protocol.py"]),
     ("SDL2 simulator headless smoke", ["python3", "scripts/test_sim_smoke.py"]),
 )
