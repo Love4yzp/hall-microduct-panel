@@ -3,11 +3,13 @@
 #include "view_data_types.h"
 #include "view_event.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef ESP_PLATFORM
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "esp_heap_caps.h"
 static SemaphoreHandle_t s_lock = NULL;
 #endif
 
@@ -94,4 +96,24 @@ uint32_t showroom_store_publish(const struct showroom_snapshot *snap)
     };
     (void)view_event_publish_state(VIEW_EVENT_SHOWROOM_STATE, &evt, sizeof(evt));
     return rev;
+}
+
+struct showroom_snapshot *showroom_snapshot_alloc(void)
+{
+    /* Several KB: never put it on a task stack or in internal .bss. */
+#ifdef ESP_PLATFORM
+    struct showroom_snapshot *p =
+        heap_caps_calloc(1, sizeof(*p), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p == NULL) {
+        p = calloc(1, sizeof(*p));
+    }
+    return p;
+#else
+    return calloc(1, sizeof(struct showroom_snapshot));
+#endif
+}
+
+void showroom_snapshot_free(struct showroom_snapshot *snap)
+{
+    free(snap);
 }

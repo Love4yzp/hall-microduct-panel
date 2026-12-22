@@ -18,6 +18,11 @@ extern "C" {
 void showroom_store_init(void);
 void showroom_store_set_snapshot(const struct showroom_snapshot *snap);
 bool showroom_store_get_snapshot(struct showroom_snapshot *out_snap);
+
+/* Heap scratch snapshot (PSRAM on device). The struct is several KB; do not
+ * declare it on a task stack or as a static. Free with showroom_snapshot_free. */
+struct showroom_snapshot *showroom_snapshot_alloc(void);
+void showroom_snapshot_free(struct showroom_snapshot *snap);
 uint32_t showroom_store_publish(const struct showroom_snapshot *snap);
 
 #ifdef __cplusplus

@@ -81,9 +81,10 @@ static void load_prefix_and_topics(void)
 
 static void publish_current_snapshot_locked(void)
 {
-    struct showroom_snapshot copy = s_tracker.snap;
+    /* Publish straight from the tracker (store copies it under its own lock;
+     * lock order tracker -> store). Avoids a several-KB stack copy. */
+    showroom_store_publish(&s_tracker.snap);
     xSemaphoreGive(s_tracker_lock);
-    showroom_store_publish(&copy);
 }
 
 static void dispatch_complete_message(
@@ -258,15 +259,15 @@ static void on_showroom_cmd_event(
     xSemaphoreTake(s_tracker_lock, portMAX_DELAY);
     int n = showroom_tracker_prepare_cmd(
         &s_tracker, &cmd, now_ms(), payload, sizeof(payload));
-    struct showroom_snapshot copy = s_tracker.snap;
+    if (n > 0) {
+        showroom_store_publish(&s_tracker.snap);
+    }
     xSemaphoreGive(s_tracker_lock);
 
     if (n <= 0) {
         ESP_LOGW(TAG, "Failed to format showroom cmd kind=%u", (unsigned)ev->kind);
         return;
     }
-
-    showroom_store_publish(&copy);
 
     esp_err_t err = mqtt_publish_enqueue_ex(
         &mqtt_ha_instance, s_topic_cmd, payload, (size_t)n, 1, 0);

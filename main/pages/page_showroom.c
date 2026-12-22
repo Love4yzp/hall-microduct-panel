@@ -240,12 +240,15 @@ static void on_preflight_clicked(lv_event_t *e)
 static void on_mode_clicked(lv_event_t *e)
 {
     uintptr_t idx = (uintptr_t)lv_event_get_user_data(e);
-    /* Large (several KB): keep off task stacks, refilled on every call. */
-    static struct showroom_snapshot snap;
-    if (!showroom_store_get_snapshot(&snap) || idx >= snap.mode_count) {
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
         return;
     }
-    snprintf(s_selected_mode, sizeof(s_selected_mode), "%s", snap.modes[idx].key);
+    if (!showroom_store_get_snapshot(snap) || idx >= snap->mode_count) {
+        showroom_snapshot_free(snap);
+        return;
+    }
+    snprintf(s_selected_mode, sizeof(s_selected_mode), "%s", snap->modes[idx].key);
     for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
         if (s_ui.ready_mode_btns[i] != NULL) {
             if (i == idx) {
@@ -255,6 +258,7 @@ static void on_mode_clicked(lv_event_t *e)
             }
         }
     }
+    showroom_snapshot_free(snap);
 }
 
 static void on_start_clicked(lv_event_t *e)
@@ -981,15 +985,19 @@ static void on_showroom_state_event(
         return;
     }
 
-    /* Large (several KB): keep off task stacks, refilled on every call. */
-    static struct showroom_snapshot snap;
-    if (!showroom_store_get_snapshot(&snap)) {
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
+    }
+    if (!showroom_store_get_snapshot(snap)) {
+        showroom_snapshot_free(snap);
         return;
     }
 
     lv_port_sem_take();
-    apply_snapshot_locked(&snap);
+    apply_snapshot_locked(snap);
     lv_port_sem_give();
+    showroom_snapshot_free(snap);
 }
 
 void page_showroom_create(lv_obj_t *tile)
@@ -1072,11 +1080,14 @@ void page_showroom_create(lv_obj_t *tile)
         off_card, "请检查网络或控制器服务", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
 
     /* Apply initial snapshot */
-    /* Large (several KB): keep off task stacks, refilled on every call. */
-    static struct showroom_snapshot snap;
-    if (showroom_store_get_snapshot(&snap)) {
-        apply_snapshot_locked(&snap);
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
     }
+    if (showroom_store_get_snapshot(snap)) {
+        apply_snapshot_locked(snap);
+    }
+    showroom_snapshot_free(snap);
 }
 
 void page_showroom_subscribe(void)
