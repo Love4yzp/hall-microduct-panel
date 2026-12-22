@@ -961,6 +961,7 @@ enum showroom_parse_result showroom_parse_state_json(
     int32_t version = 0;
     bool saw_seq = false;
     bool saw_state = false;
+    bool truncated = false;
 
     if (!j_consume(&c, '}')) {
         while (true) {
@@ -999,6 +1000,8 @@ enum showroom_parse_result showroom_parse_state_json(
                 if (!j_parse_int32(&c, &next.fail_streak)) return SHOWROOM_PARSE_INVALID;
             } else if (strcmp(key, "error") == 0) {
                 if (!parse_error_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+            } else if (strcmp(key, "truncated") == 0) {
+                if (!j_parse_bool(&c, &truncated)) return SHOWROOM_PARSE_INVALID;
             } else if (strcmp(key, "dashboard_url") == 0) {
                 if (j_parse_null(&c)) {
                     next.dashboard_url[0] = '\0';
@@ -1022,6 +1025,14 @@ enum showroom_parse_result showroom_parse_state_json(
         strcmp(snap->boot_id, next.boot_id) == 0 &&
         next.seq < snap->seq) {
         return SHOWROOM_PARSE_STALE_SEQ;
+    }
+
+    /* PROTOCOL.md 编码: a truncated message only carries identity fields.
+     * Advance the seq baseline, keep everything else on screen. */
+    if (truncated) {
+        snap->seq = next.seq;
+        memcpy(snap->boot_id, next.boot_id, sizeof(snap->boot_id));
+        return SHOWROOM_PARSE_OK;
     }
 
     next.has_state = true;

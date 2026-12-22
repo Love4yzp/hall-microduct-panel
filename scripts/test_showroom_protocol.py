@@ -122,6 +122,25 @@ static void test_boot_id_and_stale_seq(void)
     assert(t.snap.seq == 2);
 }
 
+static void test_truncated_state_only_advances_seq(void)
+{
+    struct showroom_tracker t;
+    showroom_tracker_init(&t);
+    showroom_tracker_on_runner_online(&t, "1", 1, 100);
+
+    const char *s5 = "{\"v\":1,\"seq\":5,\"boot_id\":\"aaaa1111\",\"state\":\"READY\",\"modes\":[],\"preflight\":{\"ok\":true,\"items\":{},\"battery_v\":null},\"light\":{\"on\":true},\"fail_streak\":0,\"error\":null}";
+    const char *t6 = "{\"v\":1,\"seq\":6,\"boot_id\":\"aaaa1111\",\"state\":\"RUNNING\",\"truncated\":true}";
+    const char *s5_again = "{\"v\":1,\"seq\":5,\"boot_id\":\"aaaa1111\",\"state\":\"IDLE\",\"modes\":[],\"preflight\":{\"ok\":false,\"items\":{},\"battery_v\":null},\"light\":{\"on\":false},\"fail_streak\":0,\"error\":null}";
+
+    assert(showroom_tracker_on_state(&t, s5, strlen(s5), 100) == SHOWROOM_PARSE_OK);
+    assert(showroom_tracker_on_state(&t, t6, strlen(t6), 200) == SHOWROOM_PARSE_OK);
+    /* screen data untouched, seq baseline advanced */
+    assert(t.snap.state == SHOWROOM_STATE_READY);
+    assert(t.snap.light_state == SHOWROOM_LIGHT_ON);
+    assert(t.snap.seq == 6);
+    assert(showroom_tracker_on_state(&t, s5_again, strlen(s5_again), 300) == SHOWROOM_PARSE_STALE_SEQ);
+}
+
 static void test_light_states_and_no_local_prediction(void)
 {
     struct showroom_tracker t;
@@ -277,6 +296,7 @@ int main(void)
 {
     test_parse_running_example();
     test_boot_id_and_stale_seq();
+    test_truncated_state_only_advances_seq();
     test_light_states_and_no_local_prediction();
     test_state_result_with_embedded_failed();
     test_ack_timeout_and_heartbeat_timeout();
