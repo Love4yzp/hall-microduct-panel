@@ -44,6 +44,7 @@ static inline void wifi_model_state_disconnected(
 }
 
 int indicator_wifi_model_init(void);
+void indicator_wifi_factory_reset(void);
 
 #ifdef __cplusplus
 }

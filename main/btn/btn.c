@@ -5,8 +5,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "view_event.h"
-#include <nvs.h>
-#include <nvs_flash.h>
+#include "wifi_model.h"
+#include "storage_nvs.h"
 
 static bool sleep_flag = false;
 
@@ -29,7 +29,13 @@ __attribute__((weak)) bool indicator_display_st_get(void) {
 }
 
 static void _factory_reset_callback(void *arg) {
-    ESP_ERROR_CHECK(nvs_flash_erase());
+    (void)arg;
+    indicator_wifi_factory_reset();
+    esp_err_t err = indicator_nvs_factory_reset();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "factory reset failed: %s", esp_err_to_name(err));
+        return;
+    }
     fflush(stdout);
     esp_restart();
 }
@@ -69,11 +75,6 @@ static void _btn_long_press_hold_callback(void *arg) {
         button_press_hold(CONFIG_BUTTON_PERIOD_TIME_MS, sleep_flag);
 
     switch (action) {
-        case BUTTON_PRESS_ACTION_RESTART:
-            ESP_LOGI(TAG, "wake, restart");
-            fflush(stdout);
-            esp_restart();
-            break;
         case BUTTON_PRESS_ACTION_PREPARE_SLEEP: {
             ESP_LOGI(TAG, "long_press: entry sleep mode");
             indicator_display_off();
@@ -97,11 +98,14 @@ static void _btn_long_press_hold_callback(void *arg) {
 
             const esp_timer_create_args_t timer_args = {
                 .callback = &_factory_reset_callback,
-                .arg = (void *)factory_reset_timer_handle,
                 .name = "factory_reset"
             };
-            ESP_ERROR_CHECK(esp_timer_create(&timer_args, &factory_reset_timer_handle));
-            ESP_ERROR_CHECK(esp_timer_start_once(factory_reset_timer_handle, 1000000 * 3));
+            if (factory_reset_timer_handle == NULL) {
+                ESP_ERROR_CHECK(esp_timer_create(&timer_args, &factory_reset_timer_handle));
+            }
+            if (!esp_timer_is_active(factory_reset_timer_handle)) {
+                ESP_ERROR_CHECK(esp_timer_start_once(factory_reset_timer_handle, 1000000 * 3));
+            }
             break;
         }
         case BUTTON_PRESS_ACTION_NONE:
@@ -112,7 +116,14 @@ static void _btn_long_press_hold_callback(void *arg) {
 }
 
 static void _btn_press_up_callback(void *arg) {
-    if (button_press_release() == BUTTON_PRESS_ACTION_SHUTDOWN) {
+    button_press_action_t action = button_press_release();
+    if (action == BUTTON_PRESS_ACTION_RESTART) {
+        ESP_LOGI(TAG, "wake, restart");
+        fflush(stdout);
+        esp_restart();
+        return;
+    }
+    if (action == BUTTON_PRESS_ACTION_SHUTDOWN) {
         view_event_delivery_t delivery =
             view_event_post_command(VIEW_EVENT_SHUTDOWN, NULL, 0);
         if (delivery == VIEW_EVENT_DELIVERY_ENQUEUED) {

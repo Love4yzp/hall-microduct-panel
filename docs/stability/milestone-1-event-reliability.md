@@ -243,12 +243,16 @@ and restart behavior remain outside that module and unchanged.
 
 Implemented in `main/btn/button_press_state.[ch]`: each long-press start resets
 the per-press state; prepare-sleep, sleeping restart, and factory reset remain
-idempotent. Shutdown uses two-phase acceptance: release keeps returning a
-retryable shutdown action until `view_event_post_command()` accepts it, then
+idempotent. A sleeping long hold arms restart on release instead of restarting
+mid-hold, so continuing the same hold to the factory-reset threshold always
+wins. Shutdown uses two-phase acceptance: release keeps returning a retryable
+shutdown action until `view_event_post_command()` accepts it, then
 `button_press_shutdown_accepted()` consumes the action and `sleep_flag` is set.
 Rejection restores the display and leaves the device awake. Release after
-factory reset cannot additionally emit shutdown. Existing consumers still own
-Wi-Fi stop and RP2040 shutdown behavior.
+factory reset cannot additionally emit shutdown. Factory reset restores the
+Wi-Fi driver's persistent configuration, stops Wi-Fi, erases the entire NVS
+partition with an explicit deinit retry, and restarts only after the erase
+succeeds.
 
 `VIEW_EVENT_FACTORY_RESET` remains a compatibility notification with no
 subscriber. Its rejection is logged but cannot gate the local display-on,
@@ -278,9 +282,11 @@ that:
 
 `scripts/test_button_press_state.py` verifies rejected shutdown remains
 retryable until explicit acceptance, new-press reset,
-factory-reset/shutdown exclusion, and one restart action for a sleeping long
-hold. It also statically checks that compatibility-notification rejection
-cannot gate local factory reset. `scripts/test_wifi_scan_worker.py` verifies
+factory-reset/shutdown exclusion, deferred restart for a sleeping long hold,
+and that a sleeping hold reaching the factory-reset threshold cannot restart
+early. It also statically checks that compatibility-notification rejection
+cannot gate local factory reset, and that Wi-Fi restore precedes the NVS erase
+before restart. `scripts/test_wifi_scan_worker.py` verifies
 requests return without running a scan inline, pending requests coalesce,
 adapter-busy returns promptly, result construction preserves the latest
 connection snapshot, result retries remain bounded under queue pressure, and

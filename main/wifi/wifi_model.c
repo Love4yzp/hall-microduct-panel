@@ -1,4 +1,5 @@
 #include "wifi_model.h"
+#include "wifi_connection_state.h"
 #include "wifi_scan_worker.h"
 #include "view_event.h"
 #include "esp_log.h"
@@ -25,7 +26,7 @@
 struct indicator_wifi
 {
 	struct view_data_wifi_st st;
-	bool is_cfg;
+	wifi_connection_state_t control;
 	int wifi_reconnect_cnt;
 };
 
@@ -34,13 +35,38 @@ static SemaphoreHandle_t _g_wifi_mutex;
 static SemaphoreHandle_t _g_data_mutex;
 static SemaphoreHandle_t _g_net_check_sem;
 
-static int s_retry_num = 0;
-static int wifi_retry_max = 3;
 static bool _g_ping_done = true;
 
 static EventGroupHandle_t _wifi_event_group;
 
 static const char* TAG = "wifi-model";
+
+static void _wifi_control_lock(void) {
+	xSemaphoreTake(_g_wifi_mutex, portMAX_DELAY);
+}
+
+static void _wifi_control_unlock(void) {
+	xSemaphoreGive(_g_wifi_mutex);
+}
+
+static bool _wifi_was_active(const struct view_data_wifi_st* st) {
+	return st->is_connected || st->is_connecting || st->has_ip;
+}
+
+static void _wifi_post_connect_result(bool success) {
+	struct view_data_wifi_connet_ret_msg msg;
+	msg.ret = success ? 0 : 1;
+	strlcpy(
+		msg.msg,
+		success ? "Connection successful" : "Connection failure",
+		sizeof(msg.msg));
+	view_event_delivery_t delivery =
+		view_event_post_command(VIEW_EVENT_WIFI_CONNECT_RET, &msg, sizeof(msg));
+	if(delivery != VIEW_EVENT_DELIVERY_ENQUEUED)
+	{
+		ESP_LOGE(TAG, "wifi connect result rejected: delivery=%d", (int)delivery);
+	}
+}
 
 static void _wifi_st_set(struct view_data_wifi_st* p_st) {
 	xSemaphoreTake(_g_data_mutex, portMAX_DELAY);
@@ -83,6 +109,7 @@ static void _wifi_scan_report_failure(
 }
 
 static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
+	_wifi_control_lock();
 	switch(event_id)
 	{
 		case WIFI_EVENT_STA_START:
@@ -94,7 +121,14 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 			view_event_publish_state(
 				VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
-			esp_wifi_connect();
+			if(wifi_connection_state_station_started(&_g_wifi_model.control))
+			{
+				esp_err_t err = esp_wifi_connect();
+				if(err != ESP_OK)
+				{
+					ESP_LOGE(TAG, "wifi connect failed: %s", esp_err_to_name(err));
+				}
+			}
 			break;
 		}
 		case WIFI_EVENT_STA_CONNECTED:
@@ -116,25 +150,25 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 			st.is_network = false;
 			st.ip[0] = '\0';
 			_wifi_st_set(&st);
+			wifi_connection_state_station_connected(&_g_wifi_model.control);
 
 			view_event_publish_state(
 				VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
-			struct view_data_wifi_connet_ret_msg msg;
-			msg.ret = 0;
-			strcpy(msg.msg, "Connection successful");
-			view_event_delivery_t delivery =
-				view_event_post_command(VIEW_EVENT_WIFI_CONNECT_RET, &msg, sizeof(msg));
-			if(delivery != VIEW_EVENT_DELIVERY_ENQUEUED)
-			{
-				ESP_LOGE(TAG, "wifi connect result rejected: delivery=%d", (int)delivery);
-			}
+			_wifi_post_connect_result(true);
 			break;
 		}
 		case WIFI_EVENT_STA_DISCONNECTED:
 		{
 			ESP_LOGI(TAG, "wifi event: WIFI_EVENT_STA_DISCONNECTED");
-			bool retrying = (wifi_retry_max == -1) || s_retry_num < wifi_retry_max;
+			wifi_connection_disconnect_action_t action =
+				wifi_connection_state_disconnected(&_g_wifi_model.control);
+			if(action == WIFI_CONNECTION_DISCONNECT_IGNORE)
+			{
+				break;
+			}
+
+			bool retrying = action == WIFI_CONNECTION_DISCONNECT_RETRY;
 			struct view_data_wifi_st st;
 			_wifi_st_get(&st);
 			wifi_model_state_disconnected(&st, retrying);
@@ -144,27 +178,26 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 
 			if(retrying)
 			{
-				esp_wifi_connect();
-				s_retry_num++;
-				ESP_LOGI(TAG, "retry to connect to the AP");
+				esp_err_t err = esp_wifi_connect();
+				if(err != ESP_OK)
+				{
+					ESP_LOGE(TAG, "wifi retry failed: %s", esp_err_to_name(err));
+				}
+				else
+				{
+					ESP_LOGI(TAG, "retry to connect to the AP");
+				}
 			}
 			else
 			{
-				struct view_data_wifi_connet_ret_msg msg;
-				msg.ret = 1;
-				strcpy(msg.msg, "Connection failure");
-				view_event_delivery_t delivery =
-					view_event_post_command(VIEW_EVENT_WIFI_CONNECT_RET, &msg, sizeof(msg));
-				if(delivery != VIEW_EVENT_DELIVERY_ENQUEUED)
-				{
-					ESP_LOGE(TAG, "wifi failure result rejected: delivery=%d", (int)delivery);
-				}
+				_wifi_post_connect_result(false);
 			}
 			break;
 		}
 		default:
 			break;
 	}
+	_wifi_control_unlock();
 }
 
 static void _ip_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
@@ -172,34 +205,50 @@ static void _ip_event_handler(void* arg, esp_event_base_t event_base, int32_t ev
 	{
 		ip_event_got_ip_t* event = (ip_event_got_ip_t*)event_data;
 		ESP_LOGI(TAG, "got ip:" IPSTR, IP2STR(&event->ip_info.ip));
-		s_retry_num = 0;
 
+		_wifi_control_lock();
 		struct view_data_wifi_st st;
 		_wifi_st_get(&st);
-		wifi_model_state_got_ip(&st);
-		snprintf(st.ip, sizeof(st.ip), IPSTR, IP2STR(&event->ip_info.ip));
-		_wifi_st_set(&st);
-		view_event_publish_state(
-			VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+		bool accepted = wifi_connection_state_accept_got_ip(
+			&_g_wifi_model.control, st.is_connected);
+		if(accepted)
+		{
+			_g_wifi_model.wifi_reconnect_cnt = 0;
+			wifi_model_state_got_ip(&st);
+			snprintf(st.ip, sizeof(st.ip), IPSTR, IP2STR(&event->ip_info.ip));
+			_wifi_st_set(&st);
+			view_event_publish_state(
+				VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+		}
+		_wifi_control_unlock();
 
-		xSemaphoreGive(_g_net_check_sem);
+		if(accepted)
+		{
+			xSemaphoreGive(_g_net_check_sem);
+		}
+		else
+		{
+			ESP_LOGW(TAG, "ignoring IP event without an associated connection");
+		}
 	}
 	else if(event_id == IP_EVENT_STA_LOST_IP)
 	{
 		ESP_LOGI(TAG, "lost ip");
+		_wifi_control_lock();
 		struct view_data_wifi_st st;
 		_wifi_st_get(&st);
-		wifi_model_state_lost_ip(&st);
-		_wifi_st_set(&st);
-		view_event_publish_state(
-			VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+		if(st.has_ip)
+		{
+			wifi_model_state_lost_ip(&st);
+			_wifi_st_set(&st);
+			view_event_publish_state(
+				VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+		}
+		_wifi_control_unlock();
 	}
 }
 
 static int _wifi_connect(const char* p_ssid, const char* p_password, int retry_num) {
-	wifi_retry_max = retry_num;
-	s_retry_num = 0;
-
 	wifi_config_t wifi_config = {0};
 	strlcpy((char*)wifi_config.sta.ssid, p_ssid, sizeof(wifi_config.sta.ssid));
 	ESP_LOGI(TAG, "ssid: %s", p_ssid);
@@ -214,48 +263,115 @@ static int _wifi_connect(const char* p_ssid, const char* p_password, int retry_n
 	}
 	wifi_config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
 
-	esp_wifi_stop();
-	ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-	ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-
-	_g_wifi_model.is_cfg = true;
-
+	_wifi_control_lock();
 	struct view_data_wifi_st st;
+	_wifi_st_get(&st);
+	bool was_active = _wifi_was_active(&st);
+	wifi_connection_state_begin_reconfigure(
+		&_g_wifi_model.control, was_active, retry_num);
+	_g_wifi_model.wifi_reconnect_cnt = 0;
+
+	esp_err_t err = ESP_OK;
+	if(was_active)
+	{
+		err = esp_wifi_disconnect();
+		if(err != ESP_OK && err != ESP_ERR_WIFI_NOT_CONNECT &&
+		   err != ESP_ERR_WIFI_NOT_STARTED)
+		{
+			ESP_LOGW(TAG, "wifi disconnect failed: %s", esp_err_to_name(err));
+		}
+	}
+
+	err = esp_wifi_stop();
+	if(err == ESP_OK)
+	{
+		err = esp_wifi_set_mode(WIFI_MODE_STA);
+	}
+	if(err == ESP_OK)
+	{
+		err = esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
+	}
+	if(err != ESP_OK)
+	{
+		ESP_LOGE(TAG, "wifi reconfigure failed: %s", esp_err_to_name(err));
+		wifi_connection_state_clear_config(&_g_wifi_model.control, false);
+		wifi_model_state_reset(&st);
+		_wifi_st_set(&st);
+		view_event_publish_state(
+			VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+		_wifi_post_connect_result(false);
+		_wifi_control_unlock();
+		return -1;
+	}
+
 	wifi_model_state_reset(&st);
 	_wifi_st_set(&st);
 	view_event_publish_state(
 		VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
-	ESP_ERROR_CHECK(esp_wifi_start());
+	err = esp_wifi_start();
+	if(err != ESP_OK)
+	{
+		ESP_LOGE(TAG, "wifi start failed: %s", esp_err_to_name(err));
+		wifi_connection_state_clear_config(&_g_wifi_model.control, false);
+		_wifi_post_connect_result(false);
+		_wifi_control_unlock();
+		return -1;
+	}
 
 	ESP_LOGI(TAG, "connect...");
+	_wifi_control_unlock();
 	return 0;
 }
 
 static void _wifi_cfg_restore(void) {
-	_g_wifi_model.is_cfg = false;
-
+	_wifi_control_lock();
 	struct view_data_wifi_st st;
+	_wifi_st_get(&st);
+	bool was_active = _wifi_was_active(&st);
+	wifi_connection_state_clear_config(&_g_wifi_model.control, was_active);
+	_g_wifi_model.wifi_reconnect_cnt = 0;
+
 	wifi_model_state_reset(&st);
 	_wifi_st_set(&st);
 
 	view_event_publish_state(
 		VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
-	esp_wifi_restore();
+	esp_err_t err = esp_wifi_disconnect();
+	if(err != ESP_OK && err != ESP_ERR_WIFI_NOT_CONNECT &&
+	   err != ESP_ERR_WIFI_NOT_STARTED)
+	{
+		ESP_LOGW(TAG, "wifi disconnect failed: %s", esp_err_to_name(err));
+	}
+	err = esp_wifi_restore();
+	if(err != ESP_OK)
+	{
+		ESP_LOGE(TAG, "wifi restore failed: %s", esp_err_to_name(err));
+	}
+	_wifi_control_unlock();
 }
 
 static void _wifi_shutdown(void) {
-	_g_wifi_model.is_cfg = false;
-
+	_wifi_control_lock();
 	struct view_data_wifi_st st;
+	_wifi_st_get(&st);
+	bool was_active = _wifi_was_active(&st);
+	wifi_connection_state_clear_config(&_g_wifi_model.control, was_active);
+	_g_wifi_model.wifi_reconnect_cnt = 0;
+
 	wifi_model_state_reset(&st);
 	_wifi_st_set(&st);
 
 	view_event_publish_state(
 		VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
-	esp_wifi_stop();
+	esp_err_t err = esp_wifi_stop();
+	if(err != ESP_OK)
+	{
+		ESP_LOGW(TAG, "wifi stop failed: %s", esp_err_to_name(err));
+	}
+	_wifi_control_unlock();
 }
 
 static void _ping_end(esp_ping_handle_t hdl, void* args) {
@@ -315,9 +431,20 @@ static void _ping_start(void) {
 	esp_ping_callbacks_t cbs = {
 		.cb_args = NULL, .on_ping_success = NULL, .on_ping_timeout = NULL, .on_ping_end = _ping_end};
 	esp_ping_handle_t ping;
-	esp_ping_new_session(&config, &cbs, &ping);
+	esp_err_t err = esp_ping_new_session(&config, &cbs, &ping);
+	if(err != ESP_OK)
+	{
+		ESP_LOGE(TAG, "ping session create failed: %s", esp_err_to_name(err));
+		return;
+	}
 	_g_ping_done = false;
-	esp_ping_start(ping);
+	err = esp_ping_start(ping);
+	if(err != ESP_OK)
+	{
+		ESP_LOGE(TAG, "ping start failed: %s", esp_err_to_name(err));
+		esp_ping_delete_session(ping);
+		_g_ping_done = true;
+	}
 }
 
 static void _indicator_wifi_task(void* p_arg) {
@@ -327,8 +454,10 @@ static void _indicator_wifi_task(void* p_arg) {
 	while(1)
 	{
 		xSemaphoreTake(_g_net_check_sem, pdMS_TO_TICKS(5000));
+		_wifi_control_lock();
 		_wifi_st_get(&st);
 
+		bool start_ping = false;
 		if(st.has_ip)
 		{
 			if(_g_ping_done)
@@ -340,30 +469,53 @@ static void _indicator_wifi_task(void* p_arg) {
 					{
 						cnt = 0;
 						ESP_LOGI(TAG, "Network normal last time, retry check network...");
-						_ping_start();
+						start_ping = true;
 					}
 				}
 				else
 				{
 					ESP_LOGI(TAG, "Last network exception, check network...");
-					_ping_start();
+					start_ping = true;
 				}
 			}
 		}
-		else if(_g_wifi_model.is_cfg && !st.is_connecting)
+		else if(wifi_connection_state_auto_retry_allowed(
+					&_g_wifi_model.control) &&
+				!st.is_connecting)
 		{
 			if(_g_wifi_model.wifi_reconnect_cnt > 5)
 			{
 				ESP_LOGI(TAG, " Wifi reconnect...");
 				_g_wifi_model.wifi_reconnect_cnt = 0;
-				wifi_retry_max = 3;
-				s_retry_num = 0;
+				wifi_connection_state_begin_reconfigure(
+					&_g_wifi_model.control, false, 3);
 
-				esp_wifi_stop();
-				ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-				ESP_ERROR_CHECK(esp_wifi_start());
+				esp_err_t err = esp_wifi_stop();
+				if(err == ESP_OK)
+				{
+					err = esp_wifi_set_mode(WIFI_MODE_STA);
+				}
+				if(err == ESP_OK)
+				{
+					err = esp_wifi_start();
+				}
+				if(err != ESP_OK)
+				{
+					ESP_LOGE(
+						TAG,
+						"wifi reconnect restart failed: %s",
+						esp_err_to_name(err));
+					wifi_connection_state_cancel_reconfigure(
+						&_g_wifi_model.control);
+				}
 			}
 			_g_wifi_model.wifi_reconnect_cnt++;
+		}
+		_wifi_control_unlock();
+
+		if(start_ping)
+		{
+			_ping_start();
 		}
 	}
 }
@@ -424,12 +576,44 @@ static void _view_event_handler(
 	}
 }
 
+void indicator_wifi_factory_reset(void) {
+	if(_g_wifi_mutex == NULL)
+	{
+		return;
+	}
+
+	_wifi_control_lock();
+	struct view_data_wifi_st st;
+	_wifi_st_get(&st);
+	bool was_active = _wifi_was_active(&st);
+	wifi_connection_state_clear_config(&_g_wifi_model.control, was_active);
+	_g_wifi_model.wifi_reconnect_cnt = 0;
+
+	wifi_model_state_reset(&st);
+	_wifi_st_set(&st);
+	view_event_publish_state(
+		VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
+
+	esp_err_t err = esp_wifi_restore();
+	if(err != ESP_OK && err != ESP_ERR_WIFI_NOT_INIT)
+	{
+		ESP_LOGW(TAG, "wifi factory restore failed: %s", esp_err_to_name(err));
+	}
+	err = esp_wifi_stop();
+	if(err != ESP_OK && err != ESP_ERR_WIFI_NOT_INIT)
+	{
+		ESP_LOGW(TAG, "wifi factory stop failed: %s", esp_err_to_name(err));
+	}
+	_wifi_control_unlock();
+}
+
 int indicator_wifi_model_init(void) {
 	_g_wifi_mutex = xSemaphoreCreateMutex();
 	_g_data_mutex = xSemaphoreCreateMutex();
 	_g_net_check_sem = xSemaphoreCreateBinary();
 
 	memset(&_g_wifi_model, 0, sizeof(_g_wifi_model));
+	wifi_connection_state_init(&_g_wifi_model.control);
 
 	xTaskCreate(&_indicator_wifi_task, "_indicator_wifi_task", 1024 * 5, NULL, 10, NULL);
 
@@ -469,7 +653,8 @@ int indicator_wifi_model_init(void) {
 
 	if(strlen((const char*)wifi_cfg.sta.ssid))
 	{
-		_g_wifi_model.is_cfg = true;
+		wifi_connection_state_begin_reconfigure(
+			&_g_wifi_model.control, false, 3);
 		ESP_LOGI(TAG, "last config ssid: %s", wifi_cfg.sta.ssid);
 		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
 		ESP_ERROR_CHECK(esp_wifi_start());

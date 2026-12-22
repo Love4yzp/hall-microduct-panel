@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("View event delivery", ["python3", "scripts/test_view_event_delivery.py"]),
     ("Button press state", ["python3", "scripts/test_button_press_state.py"]),
+    ("Factory reset storage", ["python3", "scripts/test_factory_reset_storage.py"]),
+    ("Wi-Fi connection state", ["python3", "scripts/test_wifi_connection_state.py"]),
     ("Wi-Fi scan worker", ["python3", "scripts/test_wifi_scan_worker.py"]),
     ("Wi-Fi scan UI state", ["python3", "scripts/test_wifi_scan_ui_state.py"]),
     ("Wi-Fi IP view contract", ["python3", "scripts/test_wifi_ip_view_contract.py"]),
