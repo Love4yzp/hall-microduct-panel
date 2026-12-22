@@ -7,6 +7,7 @@ Vertical slice for all WiFi functionality. Mirrors the pattern established by `m
 | File | Owns | LVGL |
 |---|---|---|
 | `wifi_model.c` | ESP WiFi event handling, state machine, ping network check, 5-min reconnect task | ✗ |
+| `wifi_connection_state.c` | Reconfiguration/disconnect sequencing, stale-IP gating, bounded retries | ✗ |
 | `wifi_list_screen.c` | AP list widget lifecycle, item creation, show/hide spinner | ✓ |
 | `wifi_connect_screen.c` | Connect dialog and AP-details dialog (modal overlays) | ✓ |
 | `wifi_view.c` | Event subscriptions, status icon updates, screen navigation, component coordination | ✓ |
@@ -40,7 +41,8 @@ User taps Join
   → wifi_connect_screen auto-dismisses
 
 VIEW_EVENT_WIFI_CONNECT
-  → wifi_model: starts connection
+  → wifi_model: serializes disconnect/stop/config/start, suppresses the old
+    disconnect event and stale IP events, then connects the new AP
   → wifi_view: shows spinner (wifi_list_screen_show_spinner)
 
 WIFI_EVENT_STA_CONNECTED (ESP WiFi)

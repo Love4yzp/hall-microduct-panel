@@ -61,8 +61,16 @@ int main(void)
 
     button_press_begin();
     hold_and_count(16, true, action_counts);
-    assert(action_counts[BUTTON_PRESS_ACTION_RESTART] == 1);
-    assert(button_press_hold(100, true) == BUTTON_PRESS_ACTION_NONE);
+    assert(action_counts[BUTTON_PRESS_ACTION_RESTART] == 0);
+    assert(button_press_release() == BUTTON_PRESS_ACTION_RESTART);
+    assert(button_press_release() == BUTTON_PRESS_ACTION_NONE);
+
+    /* A sleeping hold that reaches the factory-reset threshold must win over
+     * the deferred wake/restart action. */
+    button_press_begin();
+    hold_and_count(200, true, action_counts);
+    assert(action_counts[BUTTON_PRESS_ACTION_FACTORY_RESET] == 3);
+    assert(button_press_release() == BUTTON_PRESS_ACTION_NONE);
 
     return 0;
 }
@@ -105,6 +113,23 @@ class ButtonPressStateTests(unittest.TestCase):
         self.assertLess(display_state, display_on)
         self.assertLess(display_on, timer_create)
         self.assertLess(timer_create, timer_start)
+
+    def test_factory_reset_restores_wifi_then_erases_nvs_before_restart(self) -> None:
+        source = (ROOT / "main" / "btn" / "btn.c").read_text(encoding="utf-8")
+        callback = source.split("static void _factory_reset_callback", 1)[1]
+        callback = callback.split("static void _btn_click_callback", 1)[0]
+        wifi_reset = callback.index("indicator_wifi_factory_reset()")
+        nvs_reset = callback.index("indicator_nvs_factory_reset()")
+        restart = callback.index("esp_restart()")
+        self.assertLess(wifi_reset, nvs_reset)
+        self.assertLess(nvs_reset, restart)
+        self.assertNotIn("ESP_ERROR_CHECK", callback)
+        self.assertNotIn("nvs_flash_erase", callback)
+
+        press_up = source.split("static void _btn_press_up_callback", 1)[1]
+        press_up = press_up.split("int indicator_btn_init", 1)[0]
+        self.assertIn("BUTTON_PRESS_ACTION_RESTART", press_up)
+        self.assertIn("esp_restart()", press_up)
 
 
 if __name__ == "__main__":
