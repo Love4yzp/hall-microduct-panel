@@ -5,7 +5,11 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdlib.h>
 #include <string.h>
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 /* ── Zero-allocation UTF-8 safe JSON scanner ─────────────────────────────── */
 
@@ -939,6 +943,20 @@ void showroom_snapshot_init(struct showroom_snapshot *snap)
     snap->result_kind = SHOWROOM_RESULT_NONE;
 }
 
+/* struct showroom_snapshot is several KB; parsers run on small MQTT/event
+ * task stacks, so the scratch copy lives on the heap (PSRAM on device). */
+static struct showroom_snapshot *snapshot_scratch_alloc(void)
+{
+#ifdef ESP_PLATFORM
+    struct showroom_snapshot *p =
+        heap_caps_malloc(sizeof(*p), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (p != NULL) {
+        return p;
+    }
+#endif
+    return malloc(sizeof(struct showroom_snapshot));
+}
+
 enum showroom_parse_result showroom_parse_state_json(
     const char *json, size_t len, struct showroom_snapshot *snap)
 {
@@ -949,12 +967,16 @@ enum showroom_parse_result showroom_parse_state_json(
         return SHOWROOM_PARSE_TOO_LARGE;
     }
 
-    struct showroom_snapshot next;
-    showroom_snapshot_init(&next);
+    struct showroom_snapshot *next = snapshot_scratch_alloc();
+    if (next == NULL) {
+        return SHOWROOM_PARSE_INVALID;
+    }
+    showroom_snapshot_init(next);
+    enum showroom_parse_result rc;
 
     json_cursor_t c = { .s = json, .len = len, .pos = 0, .depth = 0 };
     if (!j_consume(&c, '{')) {
-        return SHOWROOM_PARSE_INVALID;
+        { rc = SHOWROOM_PARSE_INVALID; goto out; }
     }
 
     bool saw_version = false;
@@ -967,118 +989,121 @@ enum showroom_parse_result showroom_parse_state_json(
         while (true) {
             char key[32];
             if (!j_parse_string(&c, key, sizeof(key)) || !j_consume(&c, ':')) {
-                return SHOWROOM_PARSE_INVALID;
+                { rc = SHOWROOM_PARSE_INVALID; goto out; }
             }
             if (strcmp(key, "v") == 0) {
-                if (!j_parse_int32(&c, &version)) return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_int32(&c, &version)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 saw_version = true;
             } else if (strcmp(key, "seq") == 0) {
-                if (!j_parse_uint32(&c, &next.seq)) return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_uint32(&c, &next->seq)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 saw_seq = true;
             } else if (strcmp(key, "boot_id") == 0) {
                 if (j_parse_null(&c)) {
-                    next.boot_id[0] = '\0';
-                } else if (!j_parse_string(&c, next.boot_id, sizeof(next.boot_id))) {
-                    return SHOWROOM_PARSE_INVALID;
+                    next->boot_id[0] = '\0';
+                } else if (!j_parse_string(&c, next->boot_id, sizeof(next->boot_id))) {
+                    { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 }
             } else if (strcmp(key, "state") == 0) {
                 char sbuf[24];
-                if (!j_parse_string(&c, sbuf, sizeof(sbuf))) return SHOWROOM_PARSE_INVALID;
-                next.state = parse_state_str(sbuf);
-                saw_state = (next.state != SHOWROOM_STATE_UNKNOWN);
+                if (!j_parse_string(&c, sbuf, sizeof(sbuf))) { rc = SHOWROOM_PARSE_INVALID; goto out; }
+                next->state = parse_state_str(sbuf);
+                saw_state = (next->state != SHOWROOM_STATE_UNKNOWN);
             } else if (strcmp(key, "modes") == 0) {
-                if (!parse_modes_array(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_modes_array(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "duck") == 0) {
-                if (!parse_duck_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_duck_obj(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "preflight") == 0) {
-                if (!parse_preflight_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_preflight_obj(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "run") == 0) {
-                if (!parse_run_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_run_obj(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "light") == 0) {
-                if (!parse_light_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_light_obj(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "fail_streak") == 0) {
-                if (!j_parse_int32(&c, &next.fail_streak)) return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_int32(&c, &next->fail_streak)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "error") == 0) {
-                if (!parse_error_obj(&c, &next)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_error_obj(&c, next)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "truncated") == 0) {
-                if (!j_parse_bool(&c, &truncated)) return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_bool(&c, &truncated)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "dashboard_url") == 0) {
                 if (j_parse_null(&c)) {
-                    next.dashboard_url[0] = '\0';
-                } else if (!j_parse_string(&c, next.dashboard_url, sizeof(next.dashboard_url))) {
-                    return SHOWROOM_PARSE_INVALID;
+                    next->dashboard_url[0] = '\0';
+                } else if (!j_parse_string(&c, next->dashboard_url, sizeof(next->dashboard_url))) {
+                    { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 }
             } else {
-                if (!j_skip_value(&c)) return SHOWROOM_PARSE_INVALID;
+                if (!j_skip_value(&c)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             }
             if (j_consume(&c, ',')) continue;
-            if (!j_consume(&c, '}')) return SHOWROOM_PARSE_INVALID;
+            if (!j_consume(&c, '}')) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             break;
         }
     }
 
     if (!saw_version || version != 1 || !saw_seq || !saw_state) {
-        return SHOWROOM_PARSE_INVALID;
+        { rc = SHOWROOM_PARSE_INVALID; goto out; }
     }
 
     if (snap->has_state &&
-        strcmp(snap->boot_id, next.boot_id) == 0 &&
-        next.seq < snap->seq) {
-        return SHOWROOM_PARSE_STALE_SEQ;
+        strcmp(snap->boot_id, next->boot_id) == 0 &&
+        next->seq < snap->seq) {
+        { rc = SHOWROOM_PARSE_STALE_SEQ; goto out; }
     }
 
     /* PROTOCOL.md 编码: a truncated message only carries identity fields.
      * Advance the seq baseline, keep everything else on screen. */
     if (truncated) {
-        snap->seq = next.seq;
-        memcpy(snap->boot_id, next.boot_id, sizeof(snap->boot_id));
-        return SHOWROOM_PARSE_OK;
+        snap->seq = next->seq;
+        memcpy(snap->boot_id, next->boot_id, sizeof(snap->boot_id));
+        { rc = SHOWROOM_PARSE_OK; goto out; }
     }
 
-    next.has_state = true;
+    next->has_state = true;
 
     /* Preserve runtime link status and any matching $P/result data */
-    next.mqtt_connected = snap->mqtt_connected;
-    next.runner_online = snap->runner_online;
-    next.offline_overlay = snap->offline_overlay;
-    next.cmd_timeout = snap->cmd_timeout;
-    memcpy(next.notice_msg, snap->notice_msg, sizeof(next.notice_msg));
+    next->mqtt_connected = snap->mqtt_connected;
+    next->runner_online = snap->runner_online;
+    next->offline_overlay = snap->offline_overlay;
+    next->cmd_timeout = snap->cmd_timeout;
+    memcpy(next->notice_msg, snap->notice_msg, sizeof(next->notice_msg));
 
-    if (next.has_result) {
+    if (next->has_result) {
         /* run.result / run.failed came directly from $P/state */
-        next.result_duration_s = next.elapsed_s;
-        memcpy(next.result_mode, next.run_mode, sizeof(next.result_mode));
-        memcpy(next.result_run_id, next.run_id, sizeof(next.result_run_id));
+        next->result_duration_s = next->elapsed_s;
+        memcpy(next->result_mode, next->run_mode, sizeof(next->result_mode));
+        memcpy(next->result_run_id, next->run_id, sizeof(next->result_run_id));
     } else if (snap->has_result) {
-        bool same_run = (next.run_id[0] != '\0' &&
-                         strcmp(next.run_id, snap->result_run_id) == 0);
-        if (same_run || next.state == SHOWROOM_STATE_RESULT) {
-            next.has_result = snap->has_result;
-            memcpy(next.result_run_id, snap->result_run_id, sizeof(next.result_run_id));
-            memcpy(next.result_mode, snap->result_mode, sizeof(next.result_mode));
-            next.result_kind = snap->result_kind;
-            next.result_duration_s = snap->result_duration_s;
-            next.failed_count = snap->failed_count;
-            memcpy(next.failed, snap->failed, sizeof(next.failed));
+        bool same_run = (next->run_id[0] != '\0' &&
+                         strcmp(next->run_id, snap->result_run_id) == 0);
+        if (same_run || next->state == SHOWROOM_STATE_RESULT) {
+            next->has_result = snap->has_result;
+            memcpy(next->result_run_id, snap->result_run_id, sizeof(next->result_run_id));
+            memcpy(next->result_mode, snap->result_mode, sizeof(next->result_mode));
+            next->result_kind = snap->result_kind;
+            next->result_duration_s = snap->result_duration_s;
+            next->failed_count = snap->failed_count;
+            memcpy(next->failed, snap->failed, sizeof(next->failed));
         }
     }
 
     /* Fallback result derivation from counts if in RESULT without $P/result yet */
-    if (next.state == SHOWROOM_STATE_RESULT && !next.has_result) {
-        if (next.count_fail > 0) {
-            next.result_kind = SHOWROOM_RESULT_FAIL;
-        } else if (next.count_na > 0 || next.count_error > 0) {
-            next.result_kind = SHOWROOM_RESULT_INCOMPLETE;
+    if (next->state == SHOWROOM_STATE_RESULT && !next->has_result) {
+        if (next->count_fail > 0) {
+            next->result_kind = SHOWROOM_RESULT_FAIL;
+        } else if (next->count_na > 0 || next->count_error > 0) {
+            next->result_kind = SHOWROOM_RESULT_INCOMPLETE;
         } else {
-            next.result_kind = SHOWROOM_RESULT_PASS;
+            next->result_kind = SHOWROOM_RESULT_PASS;
         }
-        next.result_duration_s = next.elapsed_s;
-        memcpy(next.result_mode, next.run_mode, sizeof(next.result_mode));
-        memcpy(next.result_run_id, next.run_id, sizeof(next.result_run_id));
+        next->result_duration_s = next->elapsed_s;
+        memcpy(next->result_mode, next->run_mode, sizeof(next->result_mode));
+        memcpy(next->result_run_id, next->run_id, sizeof(next->result_run_id));
     }
 
-    *snap = next;
-    return SHOWROOM_PARSE_OK;
+    *snap = *next;
+    { rc = SHOWROOM_PARSE_OK; goto out; }
+out:
+    free(next);
+    return rc;
 }
 
 enum showroom_parse_result showroom_parse_result_json(
@@ -1091,12 +1116,16 @@ enum showroom_parse_result showroom_parse_result_json(
         return SHOWROOM_PARSE_TOO_LARGE;
     }
 
-    struct showroom_snapshot tmp;
-    showroom_snapshot_init(&tmp);
+    struct showroom_snapshot *tmp = snapshot_scratch_alloc();
+    if (tmp == NULL) {
+        return SHOWROOM_PARSE_INVALID;
+    }
+    showroom_snapshot_init(tmp);
+    enum showroom_parse_result rc;
 
     json_cursor_t c = { .s = json, .len = len, .pos = 0, .depth = 0 };
     if (!j_consume(&c, '{')) {
-        return SHOWROOM_PARSE_INVALID;
+        { rc = SHOWROOM_PARSE_INVALID; goto out; }
     }
 
     bool saw_version = false;
@@ -1107,59 +1136,62 @@ enum showroom_parse_result showroom_parse_result_json(
         while (true) {
             char key[24];
             if (!j_parse_string(&c, key, sizeof(key)) || !j_consume(&c, ':')) {
-                return SHOWROOM_PARSE_INVALID;
+                { rc = SHOWROOM_PARSE_INVALID; goto out; }
             }
             if (strcmp(key, "v") == 0) {
-                if (!j_parse_int32(&c, &version)) return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_int32(&c, &version)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 saw_version = true;
             } else if (strcmp(key, "run_id") == 0) {
-                if (!j_parse_string(&c, tmp.result_run_id, sizeof(tmp.result_run_id))) {
-                    return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_string(&c, tmp->result_run_id, sizeof(tmp->result_run_id))) {
+                    { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 }
             } else if (strcmp(key, "mode") == 0) {
-                if (!j_parse_string(&c, tmp.result_mode, sizeof(tmp.result_mode))) {
-                    return SHOWROOM_PARSE_INVALID;
+                if (!j_parse_string(&c, tmp->result_mode, sizeof(tmp->result_mode))) {
+                    { rc = SHOWROOM_PARSE_INVALID; goto out; }
                 }
             } else if (strcmp(key, "result") == 0) {
                 char rbuf[24];
-                if (!j_parse_string(&c, rbuf, sizeof(rbuf))) return SHOWROOM_PARSE_INVALID;
-                tmp.result_kind = parse_result_str(rbuf);
-                saw_result = (tmp.result_kind != SHOWROOM_RESULT_NONE);
+                if (!j_parse_string(&c, rbuf, sizeof(rbuf))) { rc = SHOWROOM_PARSE_INVALID; goto out; }
+                tmp->result_kind = parse_result_str(rbuf);
+                saw_result = (tmp->result_kind != SHOWROOM_RESULT_NONE);
             } else if (strcmp(key, "duration_s") == 0) {
                 double v = 0.0;
-                if (!j_parse_number_double(&c, &v)) return SHOWROOM_PARSE_INVALID;
-                tmp.result_duration_s = (float)v;
+                if (!j_parse_number_double(&c, &v)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
+                tmp->result_duration_s = (float)v;
             } else if (strcmp(key, "counts") == 0) {
-                if (!parse_counts_obj(&c, &tmp)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_counts_obj(&c, tmp)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else if (strcmp(key, "failed") == 0) {
-                if (!parse_failed_array(&c, &tmp)) return SHOWROOM_PARSE_INVALID;
+                if (!parse_failed_array(&c, tmp)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             } else {
-                if (!j_skip_value(&c)) return SHOWROOM_PARSE_INVALID;
+                if (!j_skip_value(&c)) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             }
             if (j_consume(&c, ',')) continue;
-            if (!j_consume(&c, '}')) return SHOWROOM_PARSE_INVALID;
+            if (!j_consume(&c, '}')) { rc = SHOWROOM_PARSE_INVALID; goto out; }
             break;
         }
     }
 
     if (!saw_version || version != 1 || !saw_result) {
-        return SHOWROOM_PARSE_INVALID;
+        { rc = SHOWROOM_PARSE_INVALID; goto out; }
     }
 
     snap->has_result = true;
-    memcpy(snap->result_run_id, tmp.result_run_id, sizeof(snap->result_run_id));
-    memcpy(snap->result_mode, tmp.result_mode, sizeof(snap->result_mode));
-    snap->result_kind = tmp.result_kind;
-    snap->result_duration_s = tmp.result_duration_s;
-    snap->failed_count = tmp.failed_count;
-    memcpy(snap->failed, tmp.failed, sizeof(snap->failed));
+    memcpy(snap->result_run_id, tmp->result_run_id, sizeof(snap->result_run_id));
+    memcpy(snap->result_mode, tmp->result_mode, sizeof(snap->result_mode));
+    snap->result_kind = tmp->result_kind;
+    snap->result_duration_s = tmp->result_duration_s;
+    snap->failed_count = tmp->failed_count;
+    memcpy(snap->failed, tmp->failed, sizeof(snap->failed));
     if (snap->state == SHOWROOM_STATE_RESULT && !snap->has_run) {
-        snap->count_pass = tmp.count_pass;
-        snap->count_fail = tmp.count_fail;
-        snap->count_na = tmp.count_na;
-        snap->count_error = tmp.count_error;
+        snap->count_pass = tmp->count_pass;
+        snap->count_fail = tmp->count_fail;
+        snap->count_na = tmp->count_na;
+        snap->count_error = tmp->count_error;
     }
-    return SHOWROOM_PARSE_OK;
+    { rc = SHOWROOM_PARSE_OK; goto out; }
+out:
+    free(tmp);
+    return rc;
 }
 
 enum showroom_parse_result showroom_parse_ack_json(

@@ -182,15 +182,19 @@ static void on_showroom_state_event(
         return;
     }
 
-    /* Large (several KB): keep off task stacks, refilled on every call. */
-    static struct showroom_snapshot snap;
-    if (!showroom_store_get_snapshot(&snap)) {
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
+    }
+    if (!showroom_store_get_snapshot(snap)) {
+        showroom_snapshot_free(snap);
         return;
     }
 
     lv_port_sem_take();
-    apply_maint_snapshot_locked(&snap);
+    apply_maint_snapshot_locked(snap);
     lv_port_sem_give();
+    showroom_snapshot_free(snap);
 }
 
 void page_showroom_maint_create(lv_obj_t *tile)
@@ -302,11 +306,14 @@ void page_showroom_maint_create(lv_obj_t *tile)
     (void)page_create_label(
         url_col, "扫码查看详情", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
 
-    /* Large (several KB): keep off task stacks, refilled on every call. */
-    static struct showroom_snapshot snap;
-    if (showroom_store_get_snapshot(&snap)) {
-        apply_maint_snapshot_locked(&snap);
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
     }
+    if (showroom_store_get_snapshot(snap)) {
+        apply_maint_snapshot_locked(snap);
+    }
+    showroom_snapshot_free(snap);
 }
 
 void page_showroom_maint_subscribe(void)
