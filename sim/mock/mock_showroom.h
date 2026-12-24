@@ -8,7 +8,8 @@ extern "C" {
 /**
  * Initialize simulator showroom mock data.
  * Reads SIM_SHOWROOM_STATE env var:
- *   idle | preflight | ready (default) | running | aborting | result | locked | offline
+ *   idle | preflight | ready (default) | ready_partial | running |
+ *   motion | motion_timeout | aborting | result | locked | offline
  * Feeds realistic PROTOCOL.md JSON through the real showroom_protocol parser
  * and showroom_store, and subscribes to VIEW_EVENT_SHOWROOM_CMD for interactive
  * simulator clicks.

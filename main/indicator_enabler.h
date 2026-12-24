@@ -25,6 +25,8 @@
 
 #include "showroom.h"
 
+#include "wled.h"
+
 #include "pages.h"
 
 #endif /*INDICATOR_INCLUDES_H*/

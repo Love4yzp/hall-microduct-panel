@@ -582,6 +582,7 @@ static bool parse_modes_array(json_cursor_t *c, struct showroom_snapshot *snap)
         }
         struct showroom_mode_info m;
         memset(&m, 0, sizeof(m));
+        m.ok = true;
         if (!j_consume(c, '}')) {
             while (true) {
                 char key[24];
@@ -594,6 +595,10 @@ static bool parse_modes_array(json_cursor_t *c, struct showroom_snapshot *snap)
                     if (!j_parse_string(c, m.label, sizeof(m.label))) return false;
                 } else if (strcmp(key, "eta_s") == 0) {
                     if (!j_parse_int32(c, &m.eta_s)) return false;
+                } else if (strcmp(key, "ok") == 0) {
+                    if (!j_parse_bool(c, &m.ok)) return false;
+                } else if (strcmp(key, "msg") == 0) {
+                    if (!j_parse_string(c, m.msg, sizeof(m.msg))) return false;
                 } else {
                     if (!j_skip_value(c)) return false;
                 }

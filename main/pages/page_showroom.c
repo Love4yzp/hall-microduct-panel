@@ -27,18 +27,33 @@ static const char *TAG = "page_showroom";
 #define SHOWROOM_ABORT_HOLD_MS  2000U
 #define SHOWROOM_MAX_STAGE_DOTS 6
 
-static const int32_t k_idle_grid_cols[] = {
-    LV_GRID_FR(1),
-    LV_GRID_FR(1),
-    LV_GRID_TEMPLATE_LAST,
+/*
+ * What each inspection zone means to a visitor. Modes the runner adds later
+ * still work: they fall back to the runner's own label.
+ */
+typedef struct {
+    const char *mode;
+    const char *title;
+    const char *guide;
+    const char *run_hint; /* shown while running when the visitor must act */
+} zone_text_t;
+
+static const zone_text_t k_zone_texts[] = {
+    {"light", "灯光检测", "自动点亮白灯，由相机 A 识别", NULL},
+    {"motion", "动作检测", "用手柄让鸭子站立、坐下",
+     "请用手柄操作，鸭子需在相机 B 画面内"},
 };
 
-static const int32_t k_idle_grid_rows[] = {
-    44,
-    44,
-    44,
-    LV_GRID_TEMPLATE_LAST,
-};
+/* One READY row per zone. */
+typedef struct {
+    lv_obj_t *card;
+    lv_obj_t *title_lbl;
+    lv_obj_t *guide_lbl;
+    lv_obj_t *status_lbl;
+    lv_obj_t *start_btn;
+    char mode[24];
+    enum showroom_result_kind last_result; /* survives leaving RESULT */
+} zone_row_t;
 
 typedef struct {
     lv_obj_t *root;
@@ -56,6 +71,7 @@ typedef struct {
 
     /* IDLE widgets */
     lv_obj_t *idle_meta_lbl;
+    lv_obj_t *idle_cells[5];
     lv_obj_t *idle_dots[5];
     lv_obj_t *idle_msgs[5];
     lv_obj_t *idle_err_card;
@@ -66,9 +82,7 @@ typedef struct {
 
     /* READY widgets */
     lv_obj_t *ready_meta_lbl;
-    lv_obj_t *ready_mode_btns[SHOWROOM_MAX_MODES];
-    lv_obj_t *ready_mode_lbls[SHOWROOM_MAX_MODES];
-    lv_obj_t *ready_start_btn;
+    zone_row_t zones[SHOWROOM_MAX_MODES];
 
     /* RUNNING widgets */
     lv_obj_t *run_dots[SHOWROOM_MAX_STAGE_DOTS];
@@ -77,6 +91,7 @@ typedef struct {
     lv_obj_t *run_step_lbl;
     lv_obj_t *run_step_meta_lbl;
     lv_obj_t *run_say_lbl;
+    lv_obj_t *run_hint_lbl;
     lv_obj_t *run_timer_lbl;
     lv_obj_t *run_counts_lbl;
     lv_obj_t *run_abort_btn;
@@ -101,8 +116,8 @@ typedef struct {
 
 static showroom_ui_t s_ui;
 static bool s_subscribed = false;
-static char s_selected_mode[24] = "";
 static char s_last_result_mode[24] = "";
+static bool s_retry_allowed = false;
 static enum showroom_state_kind s_last_state = SHOWROOM_STATE_UNKNOWN;
 static uint32_t s_last_failed_hash = 0;
 
@@ -110,6 +125,18 @@ static uint32_t s_last_failed_hash = 0;
 static lv_timer_t *s_abort_timer = NULL;
 static uint32_t s_abort_press_tick = 0;
 static bool s_abort_fired = false;
+
+static void set_pane_visible(lv_obj_t *pane, bool visible)
+{
+    if (pane == NULL) {
+        return;
+    }
+    if (visible) {
+        lv_obj_remove_flag(pane, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(pane, LV_OBJ_FLAG_HIDDEN);
+    }
+}
 
 static void style_clear_box(lv_obj_t *obj)
 {
@@ -173,13 +200,41 @@ static const char *stage_icon_for_key(const char *stage_key)
     if (strcmp(stage_key, "prepare") == 0) {
         return LV_SYMBOL_SETTINGS;
     }
-    if (strncmp(stage_key, "led", 3) == 0) {
+    if (strncmp(stage_key, "led", 3) == 0 || strncmp(stage_key, "light", 5) == 0) {
         return LV_SYMBOL_EYE_OPEN;
     }
     if (strcmp(stage_key, "motion") == 0) {
         return LV_SYMBOL_REFRESH;
     }
+    if (strcmp(stage_key, "stand") == 0) {
+        return LV_SYMBOL_UP;
+    }
+    if (strcmp(stage_key, "sit") == 0) {
+        return LV_SYMBOL_DOWN;
+    }
     return LV_SYMBOL_BULLET;
+}
+
+static const zone_text_t *zone_text_for_mode(const char *mode)
+{
+    for (size_t i = 0; i < sizeof(k_zone_texts) / sizeof(k_zone_texts[0]); i++) {
+        if (strcmp(k_zone_texts[i].mode, mode) == 0) {
+            return &k_zone_texts[i];
+        }
+    }
+    return NULL;
+}
+
+/* Visitor-facing text for the reason codes of an unfinished motion round. */
+static const char *reason_text(const char *reason)
+{
+    if (strcmp(reason, "VISITOR_TIMEOUT") == 0) {
+        return "未在时限内完成动作";
+    }
+    if (strcmp(reason, "DUCK_NOT_VISIBLE") == 0) {
+        return "画面里看不到鸭子";
+    }
+    return reason;
 }
 
 static void abort_timer_stop(void)
@@ -237,53 +292,22 @@ static void on_preflight_clicked(lv_event_t *e)
     post_showroom_cmd(SHOWROOM_CMD_PREFLIGHT, NULL, false);
 }
 
-static void on_mode_clicked(lv_event_t *e)
+static void on_zone_start_clicked(lv_event_t *e)
 {
-    uintptr_t idx = (uintptr_t)lv_event_get_user_data(e);
-    struct showroom_snapshot *snap = showroom_snapshot_alloc();
-    if (snap == NULL) {
+    const zone_row_t *zone = lv_event_get_user_data(e);
+    if (s_last_state != SHOWROOM_STATE_READY || zone->mode[0] == '\0') {
         return;
     }
-    if (!showroom_store_get_snapshot(snap) || idx >= snap->mode_count) {
-        showroom_snapshot_free(snap);
-        return;
-    }
-    snprintf(s_selected_mode, sizeof(s_selected_mode), "%s", snap->modes[idx].key);
-    for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
-        if (s_ui.ready_mode_btns[i] != NULL) {
-            if (i == idx) {
-                lv_obj_add_state(s_ui.ready_mode_btns[i], LV_STATE_CHECKED);
-            } else {
-                lv_obj_remove_state(s_ui.ready_mode_btns[i], LV_STATE_CHECKED);
-            }
-        }
-    }
-    showroom_snapshot_free(snap);
-}
-
-static void on_start_clicked(lv_event_t *e)
-{
-    (void)e;
-    if (s_last_state != SHOWROOM_STATE_READY && s_last_state != SHOWROOM_STATE_RESULT) {
-        return;
-    }
-    if (s_selected_mode[0] == '\0') {
-        return;
-    }
-    post_showroom_cmd(SHOWROOM_CMD_START, s_selected_mode, false);
+    post_showroom_cmd(SHOWROOM_CMD_START, zone->mode, false);
 }
 
 static void on_retry_clicked(lv_event_t *e)
 {
     (void)e;
-    if (s_last_state != SHOWROOM_STATE_READY && s_last_state != SHOWROOM_STATE_RESULT) {
+    if (!s_retry_allowed || s_last_result_mode[0] == '\0') {
         return;
     }
-    const char *mode = s_last_result_mode[0] != '\0' ? s_last_result_mode : s_selected_mode;
-    if (mode[0] == '\0') {
-        return;
-    }
-    post_showroom_cmd(SHOWROOM_CMD_START, mode, false);
+    post_showroom_cmd(SHOWROOM_CMD_START, s_last_result_mode, false);
 }
 
 static void on_reset_clicked(lv_event_t *e)
@@ -325,26 +349,27 @@ static void build_idle_view(lv_obj_t *parent)
         s_ui.view_idle, "待机 · 等待自检", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
     lv_obj_set_width(s_ui.idle_meta_lbl, lv_pct(100));
 
+    /* Flex wrap reflows when a self-check item is absent, leaving no hole. */
     lv_obj_t *grid = lv_obj_create(s_ui.view_idle);
     style_clear_box(grid);
     lv_obj_set_width(grid, lv_pct(100));
     lv_obj_set_height(grid, LV_SIZE_CONTENT);
-    lv_obj_set_grid_dsc_array(grid, k_idle_grid_cols, k_idle_grid_rows);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_row(grid, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_column(grid, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     for (int i = 0; i < 5; i++) {
         lv_obj_t *cell = page_create_card(grid, false);
+        lv_obj_set_style_min_width(cell, lv_pct(45), LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_height(cell, 44);
+        lv_obj_set_flex_grow(cell, 1);
         lv_obj_set_style_pad_ver(cell, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_style_pad_hor(cell, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(
             cell, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(cell, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
-        lv_obj_set_grid_cell(
-            cell,
-            LV_GRID_ALIGN_STRETCH, i % 2, (i == 4) ? 2 : 1,
-            LV_GRID_ALIGN_STRETCH, i / 2, 1);
+        s_ui.idle_cells[i] = cell;
 
         lv_obj_t *dot = lv_obj_create(cell);
         lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
@@ -408,9 +433,48 @@ static void build_preflight_view(lv_obj_t *parent)
     (void)page_create_label(
         card, "正在自检…", UI_FONT_ZH_TITLE, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
     (void)page_create_label(
-        card, "检查鸭子连接、脚本、相机与灯箱", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+        card, "检查鸭子连接、相机与灯箱", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
     s_ui.pf_duck_lbl = page_create_label(
         card, "", UI_FONT_ZH_BODY, lv_color_hex(SHOWROOM_COLOR_INFO));
+}
+
+static void build_zone_row(lv_obj_t *parent, zone_row_t *zone)
+{
+    zone->card = page_create_card(parent, false);
+    lv_obj_set_width(zone->card, lv_pct(100));
+    lv_obj_set_flex_grow(zone->card, 1);
+    lv_obj_set_style_pad_ver(zone->card, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_hor(zone->card, 16, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_column(zone->card, 12, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_flex_flow(zone->card, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(
+        zone->card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t *text_col = lv_obj_create(zone->card);
+    style_clear_box(text_col);
+    lv_obj_set_flex_grow(text_col, 1);
+    lv_obj_set_height(text_col, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(text_col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(text_col, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    zone->title_lbl = page_create_label(
+        text_col, "", UI_FONT_ZH_TITLE, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    zone->guide_lbl = page_create_label(
+        text_col, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    zone->status_lbl = page_create_label(
+        text_col, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    lv_obj_t *const wrapped[] = {zone->title_lbl, zone->guide_lbl, zone->status_lbl};
+    for (size_t i = 0; i < sizeof(wrapped) / sizeof(wrapped[0]); i++) {
+        lv_obj_set_width(wrapped[i], lv_pct(100));
+        lv_label_set_long_mode(wrapped[i], LV_LABEL_LONG_WRAP);
+    }
+
+    zone->start_btn = create_action_btn(
+        zone->card, "开始", SHOWROOM_COLOR_OK, UI_FONT_ZH_TITLE, 84, NULL);
+    lv_obj_set_width(zone->start_btn, 112);
+    lv_obj_add_event_cb(
+        zone->start_btn, on_zone_start_clicked, LV_EVENT_CLICKED, zone);
+    lv_obj_add_flag(zone->card, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void build_ready_view(lv_obj_t *parent)
@@ -418,43 +482,60 @@ static void build_ready_view(lv_obj_t *parent)
     s_ui.view_ready = create_state_pane(parent);
 
     s_ui.ready_meta_lbl = page_create_label(
-        s_ui.view_ready, "请选择演示模式", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+        s_ui.view_ready, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
     lv_obj_set_width(s_ui.ready_meta_lbl, lv_pct(100));
 
-    lv_obj_t *mode_box = lv_obj_create(s_ui.view_ready);
-    style_clear_box(mode_box);
-    lv_obj_set_width(mode_box, lv_pct(100));
-    lv_obj_set_flex_grow(mode_box, 1);
-    lv_obj_set_flex_flow(mode_box, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(mode_box, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
-
     for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
-        lv_obj_t *btn = page_create_card(mode_box, true);
-        lv_obj_set_width(btn, lv_pct(100));
-        lv_obj_set_height(btn, 58);
-        lv_obj_set_style_pad_hor(btn, 16, LV_PART_MAIN | LV_STATE_DEFAULT);
-        lv_obj_set_style_border_width(btn, 2, LV_PART_MAIN | LV_STATE_CHECKED);
-        lv_obj_set_style_border_color(
-            btn, lv_color_hex(SHOWROOM_COLOR_OK), LV_PART_MAIN | LV_STATE_CHECKED);
-        lv_obj_set_style_bg_color(
-            btn, lv_color_hex(0x1D3322), LV_PART_MAIN | LV_STATE_CHECKED);
-        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(
-            btn, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        build_zone_row(s_ui.view_ready, &s_ui.zones[i]);
+    }
+}
 
-        lv_obj_t *lbl = page_create_label(
-            btn, "", UI_FONT_ZH_TITLE, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
-        lv_obj_add_event_cb(btn, on_mode_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-        lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
-
-        s_ui.ready_mode_btns[i] = btn;
-        s_ui.ready_mode_lbls[i] = lbl;
+static void apply_zone_row(
+    zone_row_t *zone, const struct showroom_mode_info *mode,
+    const struct showroom_snapshot *snap)
+{
+    if (strcmp(zone->mode, mode->key) != 0) {
+        snprintf(zone->mode, sizeof(zone->mode), "%s", mode->key);
+        zone->last_result = SHOWROOM_RESULT_NONE;
+    }
+    if (snap->has_result && snap->result_kind != SHOWROOM_RESULT_ABORTED &&
+        strcmp(snap->result_mode, mode->key) == 0) {
+        zone->last_result = snap->result_kind;
     }
 
-    s_ui.ready_start_btn = create_action_btn(
-        s_ui.view_ready, "开始", SHOWROOM_COLOR_OK, UI_FONT_ZH_TITLE, 68, NULL);
-    lv_obj_set_width(s_ui.ready_start_btn, lv_pct(100));
-    lv_obj_add_event_cb(s_ui.ready_start_btn, on_start_clicked, LV_EVENT_CLICKED, NULL);
+    const zone_text_t *text = zone_text_for_mode(mode->key);
+    lv_label_set_text(
+        zone->title_lbl,
+        text != NULL ? text->title : (mode->label[0] ? mode->label : mode->key));
+    set_pane_visible(zone->guide_lbl, text != NULL);
+    if (text != NULL) {
+        lv_label_set_text(zone->guide_lbl, text->guide);
+    }
+
+    char status[96];
+    uint32_t color = UI_COLOR_TEXT_MUTED;
+    if (!mode->ok) {
+        color = 0xFF8A80;
+        snprintf(status, sizeof(status), "不可用%s%s",
+                 mode->msg[0] ? "：" : "", mode->msg);
+    } else if (zone->last_result == SHOWROOM_RESULT_PASS) {
+        color = 0x81C784;
+        snprintf(status, sizeof(status), "上次结果：PASS");
+    } else if (zone->last_result == SHOWROOM_RESULT_FAIL) {
+        color = 0xFF8A80;
+        snprintf(status, sizeof(status), "上次结果：FAIL");
+    } else if (zone->last_result == SHOWROOM_RESULT_INCOMPLETE) {
+        color = 0xFFB74D;
+        snprintf(status, sizeof(status), "上次结果：未完成");
+    } else if (mode->eta_s > 0) {
+        snprintf(status, sizeof(status), "约 %d 秒", (int)mode->eta_s);
+    } else {
+        status[0] = '\0';
+    }
+    lv_label_set_text(zone->status_lbl, status);
+    lv_obj_set_style_text_color(
+        zone->status_lbl, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_state(zone->start_btn, LV_STATE_DISABLED, !mode->ok);
 }
 
 static void build_running_view(lv_obj_t *parent)
@@ -528,6 +609,12 @@ static void build_running_view(lv_obj_t *parent)
         step_card, "", UI_FONT_ZH_BODY, lv_color_hex(0xE0E0E0));
     lv_obj_set_width(s_ui.run_say_lbl, lv_pct(100));
     lv_label_set_long_mode(s_ui.run_say_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_flex_grow(s_ui.run_say_lbl, 1);
+
+    s_ui.run_hint_lbl = page_create_label(
+        step_card, "", UI_FONT_ZH_BODY, lv_color_hex(0xFFB74D));
+    lv_obj_set_width(s_ui.run_hint_lbl, lv_pct(100));
+    lv_label_set_long_mode(s_ui.run_hint_lbl, LV_LABEL_LONG_WRAP);
 
     /* Footer: timer + counts + long-press Abort button */
     lv_obj_t *foot = lv_obj_create(s_ui.view_running);
@@ -684,18 +771,6 @@ static void build_locked_view(lv_obj_t *parent)
 
 /* ── Snapshot application (caller holds LVGL lock) ───────────────────────── */
 
-static void set_pane_visible(lv_obj_t *pane, bool visible)
-{
-    if (pane == NULL) {
-        return;
-    }
-    if (visible) {
-        lv_obj_remove_flag(pane, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_add_flag(pane, LV_OBJ_FLAG_HIDDEN);
-    }
-}
-
 static uint32_t compute_failed_hash(const struct showroom_snapshot *snap)
 {
     uint32_t h = 2166136261U ^ (uint32_t)snap->failed_count;
@@ -732,20 +807,6 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     /* Offline overlay */
     set_pane_visible(s_ui.offline_overlay, snap->offline_overlay);
 
-    /* Ensure selected mode is valid */
-    if (snap->mode_count > 0) {
-        bool found = false;
-        for (uint8_t i = 0; i < snap->mode_count; i++) {
-            if (strcmp(snap->modes[i].key, s_selected_mode) == 0) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            snprintf(s_selected_mode, sizeof(s_selected_mode), "%s", snap->modes[0].key);
-        }
-    }
-
     /* Determine active view */
     enum showroom_state_kind active =
         snap->has_state ? snap->state : SHOWROOM_STATE_IDLE;
@@ -757,20 +818,25 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     set_pane_visible(s_ui.view_result, active == SHOWROOM_STATE_RESULT);
     set_pane_visible(s_ui.view_locked, active == SHOWROOM_STATE_LOCKED);
 
-    /* Start / Retry button enablement strictly follows state == READY || RESULT */
-    bool can_start = (snap->state == SHOWROOM_STATE_READY || snap->state == SHOWROOM_STATE_RESULT);
-    if (s_ui.ready_start_btn != NULL) {
-        if (can_start && snap->mode_count > 0) {
-            lv_obj_remove_state(s_ui.ready_start_btn, LV_STATE_DISABLED);
-        } else {
-            lv_obj_add_state(s_ui.ready_start_btn, LV_STATE_DISABLED);
+    /* Retry needs RESULT and the result mode itself to be listed and available */
+    bool can_retry = false;
+    if (snap->state == SHOWROOM_STATE_RESULT) {
+        const char *last_mode = snap->result_mode[0] ? snap->result_mode : snap->run_mode;
+        for (uint8_t i = 0; i < snap->mode_count && last_mode[0] != '\0'; i++) {
+            if (strcmp(snap->modes[i].key, last_mode) == 0) {
+                can_retry = snap->modes[i].ok;
+                break;
+            }
         }
     }
-    if (s_ui.res_retry_btn != NULL) {
-        if (can_start) {
-            lv_obj_remove_state(s_ui.res_retry_btn, LV_STATE_DISABLED);
-        } else {
-            lv_obj_add_state(s_ui.res_retry_btn, LV_STATE_DISABLED);
+    s_retry_allowed = can_retry;
+    lv_obj_set_state(s_ui.res_retry_btn, LV_STATE_DISABLED, !can_retry);
+
+    /* Rows also remember results, so refresh them in every state */
+    for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
+        set_pane_visible(s_ui.zones[i].card, i < snap->mode_count);
+        if (i < snap->mode_count) {
+            apply_zone_row(&s_ui.zones[i], &snap->modes[i], snap);
         }
     }
 
@@ -790,7 +856,19 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
         const struct showroom_preflight_item *items[5] = {
             &snap->pf_duck, &snap->pf_script, &snap->pf_cam_a, &snap->pf_cam_b, &snap->pf_light
         };
+        bool has_items = false;
         for (int i = 0; i < 5; i++) {
+            if (items[i]->present) {
+                has_items = true;
+                break;
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            /* Missing keys are not applicable once the runner reports items.
+             * Before any report, keep the current keys as grey placeholders;
+             * legacy "script" only appears if a runner still reports it. */
+            bool show = has_items ? items[i]->present : (i != 1);
+            set_pane_visible(s_ui.idle_cells[i], show);
             uint32_t col = SHOWROOM_COLOR_MUTED;
             if (items[i]->present) {
                 col = items[i]->ok ? SHOWROOM_COLOR_OK : SHOWROOM_COLOR_FAIL;
@@ -818,34 +896,11 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     if (active == SHOWROOM_STATE_READY) {
         char meta[96];
         if (snap->has_battery_v) {
-            snprintf(meta, sizeof(meta), "就绪 · 请选择模式 · 电量 %.2fV", (double)snap->battery_v);
+            snprintf(meta, sizeof(meta), "就绪 · 请选择检测区域 · 电量 %.2fV", (double)snap->battery_v);
         } else {
-            snprintf(meta, sizeof(meta), "就绪 · 请选择模式");
+            snprintf(meta, sizeof(meta), "就绪 · 请选择检测区域");
         }
         lv_label_set_text(s_ui.ready_meta_lbl, meta);
-
-        for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
-            if (i < snap->mode_count) {
-                char text[80];
-                if (snap->modes[i].eta_s > 0) {
-                    snprintf(text, sizeof(text), "%s  (%ds)",
-                             snap->modes[i].label[0] ? snap->modes[i].label : snap->modes[i].key,
-                             (int)snap->modes[i].eta_s);
-                } else {
-                    snprintf(text, sizeof(text), "%s",
-                             snap->modes[i].label[0] ? snap->modes[i].label : snap->modes[i].key);
-                }
-                lv_label_set_text(s_ui.ready_mode_lbls[i], text);
-                lv_obj_remove_flag(s_ui.ready_mode_btns[i], LV_OBJ_FLAG_HIDDEN);
-                if (strcmp(snap->modes[i].key, s_selected_mode) == 0) {
-                    lv_obj_add_state(s_ui.ready_mode_btns[i], LV_STATE_CHECKED);
-                } else {
-                    lv_obj_remove_state(s_ui.ready_mode_btns[i], LV_STATE_CHECKED);
-                }
-            } else {
-                lv_obj_add_flag(s_ui.ready_mode_btns[i], LV_OBJ_FLAG_HIDDEN);
-            }
-        }
     }
 
     /* Update RUNNING widgets */
@@ -889,6 +944,17 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
         lv_label_set_text(s_ui.run_step_meta_lbl, smeta);
         lv_label_set_text(s_ui.run_say_lbl, snap->step_say);
 
+        /* A visitor holding the gamepad reads this from a distance */
+        const zone_text_t *zone = zone_text_for_mode(snap->run_mode);
+        bool visitor_acts = zone != NULL && zone->run_hint != NULL;
+        lv_obj_set_style_text_font(
+            s_ui.run_say_lbl, visitor_acts ? UI_FONT_ZH_TITLE : UI_FONT_ZH_BODY,
+            LV_PART_MAIN | LV_STATE_DEFAULT);
+        set_pane_visible(s_ui.run_hint_lbl, visitor_acts);
+        if (visitor_acts) {
+            lv_label_set_text(s_ui.run_hint_lbl, zone->run_hint);
+        }
+
         char tbuf[48];
         snprintf(tbuf, sizeof(tbuf), "用时 %ds / 约 %ds",
                  (int)(snap->elapsed_s + 0.5f), (int)snap->eta_s);
@@ -914,7 +980,7 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
                 break;
             case SHOWROOM_RESULT_INCOMPLETE:
                 bg = SHOWROOM_COLOR_WARN;
-                title = "INCOMPLETE · 未判定";
+                title = "未完成 · 请再试一次";
                 break;
             case SHOWROOM_RESULT_ABORTED:
                 bg = 0x546E7A;
@@ -951,7 +1017,12 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
                     const char *lbl = snap->failed[i].label[0]
                         ? snap->failed[i].label : snap->failed[i].key;
                     if (snap->failed[i].reason[0] != '\0') {
-                        snprintf(line, sizeof(line), "× %s  [%s]", lbl, snap->failed[i].reason);
+                        snprintf(line, sizeof(line), "× %s  [%s]", lbl,
+                                 reason_text(snap->failed[i].reason));
+                    } else if (strcmp(snap->failed[i].result, "NA") == 0) {
+                        snprintf(line, sizeof(line), "× %s  [未判定]", lbl);
+                    } else if (strcmp(snap->failed[i].result, "ERROR") == 0) {
+                        snprintf(line, sizeof(line), "× %s  [设备异常]", lbl);
                     } else {
                         snprintf(line, sizeof(line), "× %s  [%s]", lbl, snap->failed[i].result);
                     }

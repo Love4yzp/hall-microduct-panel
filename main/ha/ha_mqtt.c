@@ -7,9 +7,11 @@
 #include "home_assistant_config.h"
 #include "mqtt.h"
 #include "showroom.h"
+#include "wled.h"
 #include "esp_log.h"
 #include "esp_event.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "view_event.h"
@@ -44,6 +46,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             ESP_LOGI(TAG, "MQTT_EVENT_DISCONNECTED");
             instance_ptr->mqtt_connected_flag = false;
             showroom_mqtt_on_disconnected();
+            wled_mqtt_on_disconnected();
             break;
         case MQTT_EVENT_SUBSCRIBED:
             ESP_LOGI(TAG, "MQTT_EVENT_SUBSCRIBED, msg_id=%d", event->msg_id);
@@ -61,6 +64,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             ha_sensor_on_mqtt_data(event->topic, event->topic_len, event->data, event->data_len);
             ha_switch_on_mqtt_data(event->topic, event->topic_len, event->data, event->data_len);
             showroom_mqtt_on_data(
+                event->topic, event->topic_len,
+                event->data, event->data_len,
+                event->current_data_offset, event->total_data_len);
+            wled_mqtt_on_data(
                 event->topic, event->topic_len,
                 event->data, event->data_len,
                 event->current_data_offset, event->total_data_len);
@@ -88,10 +95,13 @@ static void _mqtt_ha_connected(instance_mqtt *instance)
     ha_sensor_subscribe(instance->mqtt_client);
     ha_switch_subscribe(instance->mqtt_client);
     showroom_mqtt_on_connected(instance->mqtt_client);
+    wled_mqtt_on_connected(instance->mqtt_client);
 }
 
 static void _mqtt_ha_stop(instance_mqtt *instance)
 {
+    /* A deliberate client stop does not raise MQTT_EVENT_DISCONNECTED. */
+    wled_mqtt_on_disconnected();
     if (instance->mqtt_cfg != NULL) {
         free(instance->mqtt_cfg);
         instance->mqtt_cfg = NULL;
@@ -233,6 +243,10 @@ static void _mqtt_ha_start(instance_mqtt *instance)
         mqtt_instance_stop(instance);
         return;
     }
+    /* The client task needs one contiguous internal block for its stack. */
+    ESP_LOGI(TAG, "internal RAM: free=%u largest=%u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     esp_err_t start_result = esp_mqtt_client_start(instance->mqtt_client);
     if (start_result != ESP_OK) {
         ESP_LOGE(TAG, "Failed to start MQTT client: %s", esp_err_to_name(start_result));

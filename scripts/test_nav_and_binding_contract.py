@@ -1839,8 +1839,8 @@ class PagesContractTests(unittest.TestCase):
         entries = extract_top_level_brace_entries(table_block)
         self.assertEqual(
             len(entries),
-            2,
-            f"Default page table must register 2 showroom pages, got {len(entries)}",
+            3,
+            f"Default page table must register 3 showroom pages, got {len(entries)}",
         )
 
         extracted_ids: list[str] = []
@@ -1854,14 +1854,16 @@ class PagesContractTests(unittest.TestCase):
 
         self.assertEqual(
             extracted_ids,
-            ["showroom", "showroom_maint"],
-            "Default pages must be registered in order: showroom, showroom_maint",
+            ["showroom", "showroom_maint", "wled"],
+            "Default pages must be registered in order: showroom, showroom_maint, wled",
         )
 
         self.assertIn("page_showroom_create", entries[0])
         self.assertIn("page_showroom_subscribe", entries[0])
         self.assertIn("page_showroom_maint_create", entries[1])
         self.assertIn("page_showroom_maint_subscribe", entries[1])
+        self.assertIn("page_wled_create", entries[2])
+        self.assertIn("page_wled_subscribe", entries[2])
 
         reg_body = extract_function_body(pages_c_code, "pages_register_all")
         self.assertIn(

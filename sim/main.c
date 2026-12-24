@@ -23,6 +23,7 @@
 
 #include "mock/mock_sensors.h"
 #include "mock/mock_showroom.h"
+#include "mock/mock_wled.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -102,6 +103,7 @@ int main(void)
     /* 4. Start mock data injection */
     mock_sensors_start();
     mock_showroom_start();
+    mock_wled_start();
 
     printf("[sim] entering main loop\n");
 

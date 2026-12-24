@@ -34,6 +34,10 @@ int indicator_model_init(void) {
 	ESP_ERROR_CHECK(showroom_model_init());
 #endif
 
+#ifdef WLED_H
+	ESP_ERROR_CHECK(wled_model_init());
+#endif
+
 #ifdef HA_H
 	ESP_ERROR_CHECK(entity_core_init() ? ESP_OK : ESP_FAIL);
 	indicator_ha_model_init();

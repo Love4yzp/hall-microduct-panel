@@ -102,6 +102,7 @@ VIEW_FILE_PATTERNS = (
     re.compile(r"(^|/)display/display_view\.c$"),
     re.compile(r"(^|/)settings/settings_view\.c$"),
     re.compile(r"(^|/)lv_port\.[ch]$"),
+    re.compile(r"(^|/)lv_mem_psram\.c$"),  # LVGL port layer: allocator hooks
     re.compile(r"(^|/)nav/nav\.[ch]$"),
     re.compile(r"(^|/)pages/.*\.[ch]$"),
     re.compile(r"(^|/)ui(/|$)"),

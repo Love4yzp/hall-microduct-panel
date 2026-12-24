@@ -6,7 +6,8 @@ Extracts required glyphs from (all inside this repository):
      mode/stage names, runner messages). Exported by the deployment with
      `showroom-runner glyphs` and passed in via --runner-glyphs; see
      microduck-factory-qa tools/showroom/PROTOCOL.md section 9.
-  2. Panel UI strings     (explicit showroom UI vocabulary + main/pages/page_showroom*.c)
+  2. Panel UI strings     (explicit showroom UI vocabulary, main/pages/page_showroom*.c,
+     main/pages/page_wled.c, main/wled/wled_presets.h)
   3. Printable ASCII      (0x20-0x7E)
 
 Renders 4-bpp antialiased bitmaps via system FreeType2 (Noto Sans CJK SC) and
@@ -354,9 +355,14 @@ def read_runner_glyphs(path: Path) -> set[str]:
 
 
 def extract_panel_page_chars(pages_dir: Path) -> set[str]:
-    """Extract non-ASCII characters from main/pages/page_showroom*.c and sim/mock/*showroom*."""
+    """Extract non-ASCII characters from the showroom/LED strip pages and sim mocks."""
     chars: set[str] = set()
-    for path in sorted(pages_dir.glob("page_showroom*.[ch]")):
+    sources = [
+        *sorted(pages_dir.glob("page_showroom*.[ch]")),
+        pages_dir / "page_wled.c",
+        PANEL_ROOT / "main" / "wled" / "wled_presets.h",
+    ]
+    for path in sources:
         for ch in path.read_text(encoding="utf-8"):
             if ord(ch) >= 0x80:
                 chars.add(ch)

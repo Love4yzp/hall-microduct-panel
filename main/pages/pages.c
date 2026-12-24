@@ -5,6 +5,7 @@
 #include "page_showroom.h"
 #include "page_showroom_maint.h"
 #include "page_style.h"
+#include "page_wled.h"
 
 #include <stddef.h>
 
@@ -12,7 +13,7 @@
  * Default business page table — Showroom QA Controller priority.
  * Original HA page sources (page_sensor_data, page_ha_ctrl, page_ha_mix) remain
  * preserved in main/pages/ for reuse, while the active tile table exposes only
- * the showroom remote and maintenance pages to avoid confusing visitors.
+ * the showroom remote, maintenance, and LED strip pages to avoid confusing visitors.
  */
 static const nav_page_desc_t k_default_pages[] = {
     {
@@ -24,6 +25,11 @@ static const nav_page_desc_t k_default_pages[] = {
         .id = "showroom_maint",
         .create = page_showroom_maint_create,
         .subscribe = page_showroom_maint_subscribe,
+    },
+    {
+        .id = "wled",
+        .create = page_wled_create,
+        .subscribe = page_wled_subscribe,
     },
 };
 
