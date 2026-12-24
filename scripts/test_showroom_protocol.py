@@ -292,8 +292,78 @@ static void test_result_and_truncation_safety(void)
     assert(mlen % 3 == 0);
 }
 
+static void test_mode_availability(void)
+{
+    const char *json =
+        "{\"v\":1,\"seq\":1,\"boot_id\":\"b\",\"state\":\"READY\",\"modes\":["
+        "{\"key\":\"light\",\"label\":\"灯光质检\",\"eta_s\":10,\"ok\":true,\"msg\":\"\"},"
+        "{\"key\":\"motion\",\"label\":\"动作质检 · 不可用\",\"eta_s\":40,\"ok\":false,\"msg\":\"相机B离线\"},"
+        "{\"key\":\"old\",\"label\":\"旧\"}]}";
+    struct showroom_snapshot snap;
+    showroom_snapshot_init(&snap);
+    assert(showroom_parse_state_json(json, strlen(json), &snap) == SHOWROOM_PARSE_OK);
+    assert(snap.mode_count == 3);
+    assert(snap.modes[0].ok && snap.modes[0].msg[0] == '\0');
+    assert(!snap.modes[1].ok && strcmp(snap.modes[1].msg, "相机B离线") == 0);
+    assert(snap.modes[2].ok); /* runners without the field stay usable */
+}
+
+static void test_preflight_missing_keys_are_absent(void)
+{
+    const char *json =
+        "{\"v\":1,\"seq\":10,\"boot_id\":\"b\",\"state\":\"IDLE\","
+        "\"modes\":[{\"key\":\"light\",\"label\":\"灯光质检\",\"eta_s\":10,\"ok\":true,\"msg\":\"\"}],"
+        "\"preflight\":{\"ok\":false,\"at\":\"2026-12-23T10:00:00+08:00\",\"items\":{"
+          "\"duck\":{\"ok\":true,\"msg\":\"wifi\"},"
+          "\"cam_a\":{\"ok\":true,\"msg\":\"1.3.23\"},"
+          "\"light\":{\"ok\":false,\"msg\":\"离线\"}},"
+          "\"battery_v\":null}}";
+    struct showroom_snapshot snap;
+    showroom_snapshot_init(&snap);
+    assert(showroom_parse_state_json(json, strlen(json), &snap) == SHOWROOM_PARSE_OK);
+    assert(snap.pf_duck.present && snap.pf_duck.ok &&
+           strcmp(snap.pf_duck.msg, "wifi") == 0);
+    assert(snap.pf_cam_a.present && snap.pf_cam_a.ok);
+    assert(snap.pf_light.present && !snap.pf_light.ok &&
+           strcmp(snap.pf_light.msg, "离线") == 0);
+    /* Keys the runner does not mention are not applicable. */
+    assert(!snap.pf_script.present);
+    assert(!snap.pf_cam_b.present);
+    assert(!snap.has_battery_v);
+}
+
+static void test_incomplete_motion_result(void)
+{
+    const char *json =
+        "{\"v\":1,\"seq\":1901,\"boot_id\":\"b\",\"state\":\"RESULT\","
+        "\"modes\":["
+          "{\"key\":\"light\",\"label\":\"灯光质检\",\"eta_s\":10,\"ok\":true,\"msg\":\"\"},"
+          "{\"key\":\"motion\",\"label\":\"动作质检\",\"eta_s\":40,\"ok\":false,\"msg\":\"相机B离线\"}"
+        "],"
+        "\"run\":{\"id\":\"20261223-160000-motion\",\"mode\":\"motion\","
+          "\"elapsed_s\":52.0,\"eta_s\":40,"
+          "\"counts\":{\"pass\":2,\"fail\":0,\"na\":1,\"error\":0},"
+          "\"result\":\"INCOMPLETE\","
+          "\"failed\":[{\"key\":\"visitor_stand\",\"label\":\"请按 A 键：站起来\","
+            "\"result\":\"NA\",\"reasons\":[\"VISITOR_TIMEOUT\",\"DUCK_NOT_VISIBLE\"]}]}}";
+    struct showroom_snapshot snap;
+    showroom_snapshot_init(&snap);
+    assert(showroom_parse_state_json(json, strlen(json), &snap) == SHOWROOM_PARSE_OK);
+    assert(snap.state == SHOWROOM_STATE_RESULT);
+    assert(snap.has_result && snap.result_kind == SHOWROOM_RESULT_INCOMPLETE);
+    assert(strcmp(snap.result_mode, "motion") == 0);
+    assert(snap.count_pass == 2 && snap.count_na == 1);
+    assert(snap.failed_count == 1);
+    assert(strcmp(snap.failed[0].result, "NA") == 0);
+    assert(strcmp(snap.failed[0].reason, "VISITOR_TIMEOUT") == 0);
+    assert(!snap.modes[1].ok);
+}
+
 int main(void)
 {
+    test_mode_availability();
+    test_preflight_missing_keys_are_absent();
+    test_incomplete_motion_result();
     test_parse_running_example();
     test_boot_id_and_stale_seq();
     test_truncated_state_only_advances_seq();

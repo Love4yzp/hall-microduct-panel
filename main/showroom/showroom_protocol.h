@@ -76,6 +76,8 @@ struct showroom_mode_info {
     char key[24];
     char label[48];
     int32_t eta_s;
+    bool ok;      /* can start now; true when the runner does not report it */
+    char msg[64]; /* why it cannot start */
 };
 
 struct showroom_failed_item {

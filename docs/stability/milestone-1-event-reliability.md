@@ -75,6 +75,8 @@ the payload only while its subscribed handler is running.
 | `VIEW_EVENT_HA_SWITCH_ST` | HA LVGL widgets | HA switch/Core adapter | `struct view_data_ha_switch_command` | Critical generation-tagged user command. Continuous controls are debounced by the HA screen. |
 | `VIEW_EVENT_HA_SWITCH_SET` | Core observer after boot/local/MQTT/Native commits | HA switch screen | `struct view_data_ha_switch_data` | Replaceable authoritative Core state, latest per control slot. |
 | `VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT` | HA switch/Core adapter | HA switch screen | `struct view_data_ha_switch_publish_result` | Critical generation-tagged Core command result and authoritative value; the legacy name no longer means MQTT publish acceptance. |
+| `VIEW_EVENT_WLED_STATE` | LED strip model (MQTT feedback and answered commands) | LED strip page | `struct view_data_wled_state` | Replaceable state, latest value. |
+| `VIEW_EVENT_WLED_CMD` | LED strip page | LED strip model | `struct view_data_wled_cmd` | Critical user command. The page throttles brightness to one per 200 ms plus the released value; dropped, never replayed, while MQTT is offline. |
 
 ## Interface and seam decision
 

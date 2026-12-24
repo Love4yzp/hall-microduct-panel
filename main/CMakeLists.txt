@@ -17,7 +17,7 @@ function(collect_sources source_var)
 endfunction()
 
 # Define a list of directories to include
-set(DIRECTORIES_TO_INCLUDE "util" "ha" "wifi" "sensor" "display" "settings" "rp2040" "btn" "mqtt" "storage" "cmd" "nav" "pages" "assets" "view_event" "showroom") # Recursively access folders | only modify here could be better
+set(DIRECTORIES_TO_INCLUDE "util" "ha" "wifi" "sensor" "display" "settings" "rp2040" "btn" "mqtt" "storage" "cmd" "nav" "pages" "assets" "view_event" "showroom" "wled") # Recursively access folders | only modify here could be better
 
 # Call the custom function to collect the source files
 collect_sources(COLLECTED_SOURCES ${DIRECTORIES_TO_INCLUDE})
@@ -40,7 +40,10 @@ set(EXPLICIT_DOMAIN_SOURCES
 
 # Register the component
 idf_component_register(
-  SRCS "main.c" "lv_port.c" "indicator_model.c" "indicator_view.c"
+  SRCS "main.c" "lv_port.c" "lv_mem_psram.c" "indicator_model.c" "indicator_view.c"
        ${EXPLICIT_DOMAIN_SOURCES} ${COLLECTED_SOURCES}
   INCLUDE_DIRS "." ${DIRECTORIES_TO_INCLUDE}
 )
+
+# LVGL is linked after this component; keep its allocator hooks (lv_mem_psram.c).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-u lv_mem_init")

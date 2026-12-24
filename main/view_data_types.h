@@ -168,6 +168,21 @@ struct view_data_showroom_cmd {
     bool    on;
 };
 
+/* ── LED strip (WLED) ─────────────────────────────────────────────────────── */
+
+struct view_data_wled_state {
+    uint8_t link;   /* enum wled_link */
+    bool    known;  /* on/bri reflect a report or a command that was sent */
+    bool    on;
+    uint8_t bri;    /* last non-zero level; 0 = never reported */
+    uint8_t preset; /* last preset picked on this panel; 0 = none */
+};
+
+struct view_data_wled_cmd {
+    uint8_t kind;  /* enum wled_cmd_kind */
+    uint8_t value;
+};
+
 /* ── View-event interface contract ───────────────────────────────────────── */
 
 /*
@@ -217,6 +232,8 @@ enum view_event_id {
     VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT, // struct view_data_ha_switch_publish_result; command result
     VIEW_EVENT_SHOWROOM_STATE,           // struct view_data_showroom_state; state
     VIEW_EVENT_SHOWROOM_CMD,             // struct view_data_showroom_cmd; command
+    VIEW_EVENT_WLED_STATE,               // struct view_data_wled_state; state
+    VIEW_EVENT_WLED_CMD,                 // struct view_data_wled_cmd; command
 
     VIEW_EVENT_ALL,
 };

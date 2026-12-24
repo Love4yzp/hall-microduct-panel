@@ -65,8 +65,16 @@ transport and is not reset by transport changes.
 
 - [ ] Confirm the 480×480 LCD initializes with no blank frame, tearing,
   persistent corruption, or watchdog reset.
-- [ ] Swipe through all three horizontal tiles: HA data, HA controls, and HA
-  mixed controls.
+- [ ] Swipe through all three horizontal tiles: Showroom QA remote, Showroom
+  maintenance, and the LED strip panel.
+- [ ] Confirm the showroom READY view shows the 灯光检测 (`light`) and 动作检测
+  (`motion`) rows, each with its own 开始 button; an unavailable row displays
+  the runner's `msg` and its button is disabled.
+- [ ] On the LED strip panel, toggle the power switch, drag the brightness
+  slider, and tap each of the six presets; confirm both nodes react and the
+  panel reflects node 1's reported state.
+- [ ] On the showroom page, start each row's 开始 button and confirm it sends
+  the corresponding mode.
 - [ ] Open and close Wi-Fi, display, and MQTT modal screens.
 - [ ] Exercise representative buttons, switch controls, sliders/arcs, text
   input, and back navigation.
@@ -155,7 +163,8 @@ observed frame types with the result.
   and confirm the explicit disable remains effective.
 - [ ] With `has_ip=true`, confirm the enabled/configured MQTT client starts and
   reaches `MQTT_EVENT_CONNECTED`; public `is_network` is not required for a LAN
-  broker.
+  broker. In the boot log confirm `MQTT_EVENT_CONNECTED` appears and there is no
+  `Error create mqtt task` (LVGL widget allocations stay in PSRAM).
 - [ ] Confirm disconnect and reconnect events are visible when the broker or
   network is interrupted.
 - [ ] Change the broker address through the current UI and confirm the old client

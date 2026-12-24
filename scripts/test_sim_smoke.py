@@ -424,6 +424,7 @@ class SimHeadlessSmokeTests(unittest.TestCase):
             for leaked_key in (
                 "SIM_TILE",
                 "SIM_SHOWROOM_STATE",
+                "SIM_WLED_STATE",
                 "SIM_OPEN_SETTINGS",
                 "SIM_SCREENSHOT",
                 "SIM_SCREENSHOT_LAYER",
@@ -434,9 +435,14 @@ class SimHeadlessSmokeTests(unittest.TestCase):
 
             cases: list[tuple[str, dict[str, str]]] = [
                 ("showroom_ready", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready"}),
+                ("showroom_ready_partial", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready_partial"}),
+                ("showroom_motion", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion"}),
+                ("showroom_motion_timeout", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_timeout"}),
                 ("showroom_running", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running"}),
                 ("showroom_result", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result"}),
                 ("showroom_maint", {"SIM_TILE": "1", "SIM_SHOWROOM_STATE": "ready"}),
+                ("wled", {"SIM_TILE": "2"}),
+                ("wled_offline", {"SIM_TILE": "2", "SIM_WLED_STATE": "offline"}),
                 ("settings", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
             ]
 

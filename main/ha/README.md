@@ -201,9 +201,11 @@ and remaining untested results; do not infer unlisted HA/hardware passes.
 
 ## External MQTT sensor hook (`VIEW_EVENT_HA_SENSOR`)
 
-Tile 2 (`main/pages/page_ha_mix.c`) displays live local RP2040 temperature and
-humidity via `VIEW_EVENT_SENSOR_DATA` so the mixed dashboard works immediately
-in zero-broker Native mode, MQTT mode, and the desktop simulator.
+The unregistered sample page `main/pages/page_ha_mix.c` displays live local
+RP2040 temperature and humidity via `VIEW_EVENT_SENSOR_DATA` when added to
+`k_default_pages[]` (the default tiles are showroom, showroom_maint, and wled)
+so a mixed dashboard works in zero-broker Native mode, MQTT mode, and the
+desktop simulator.
 `VIEW_EVENT_HA_SENSOR` remains intact as an optional MQTT hook for custom pages
 that want to display external MQTT sensor values; see
 [`docs/customize-template.md`](../../docs/customize-template.md).

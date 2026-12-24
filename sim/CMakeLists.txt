@@ -85,6 +85,7 @@ set(UI_SOURCES
     ${FW_ROOT}/main/ha/ha_control_binding.c
     ${FW_ROOT}/main/showroom/showroom_protocol.c
     ${FW_ROOT}/main/showroom/showroom_store.c
+    ${FW_ROOT}/main/wled/wled_protocol.c
     ${FW_ROOT}/main/wifi/wifi_scan_ui_state.c
     ${FW_ROOT}/main/wifi/wifi_connect_screen.c
     ${FW_ROOT}/main/wifi/wifi_list_screen.c
@@ -99,6 +100,7 @@ set(SIM_SOURCES
     lv_port_sim.c
     mock/mock_sensors.c
     mock/mock_showroom.c
+    mock/mock_wled.c
 )
 
 # ── Executable ────────────────────────────────────────────────────────────────
@@ -123,6 +125,7 @@ target_include_directories(sensecap_sim PRIVATE
     ${FW_ROOT}/main/pages
     ${FW_ROOT}/main/ha
     ${FW_ROOT}/main/showroom
+    ${FW_ROOT}/main/wled
     ${FW_ROOT}/main/sensor
     ${FW_ROOT}/main/display
     ${FW_ROOT}/main/settings

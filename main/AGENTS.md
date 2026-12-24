@@ -26,6 +26,7 @@ main/
   mqtt/         MQTT 总线（共享实例）
   storage/      NVS 读写
   cmd/          UART 控制台命令
+  wled/         展厅灯带（WLED）协议、节流与 MQTT 模型；预设/主题配置在 wled_presets.h
   nav/          动态 lv_tileview 导航宿主（主屏滑动）
   lvgl_health/  LVGL 任务心跳与卡死诊断
   assets/       图像和字体资源（LVGL 9 格式）
@@ -36,6 +37,7 @@ main/
   indicator_view.c    全局视图初始化（nav → modals → ha_control_binding → pages → wifi → settings）
   indicator_enabler.h 功能开关（#include 各域头文件）
   lv_port.c           ⚠️ BSP 硬件边界，见禁区说明
+  lv_mem_psram.c      LVGL 分配器后端（CONFIG_LV_USE_CUSTOM_MALLOC），控件内存放 PSRAM
   view_data_types.h   事件 ID + payload 数据结构体（权威定义）
   view_event/         跨域事件 deep module；公开 seam 为 view_event.h
   home_assistant_config.h  HA 实体显示名与 MQTT topic/key 配置
@@ -44,7 +46,7 @@ main/
 
 关键目录的典型文件：
 ```
-main/pages/     pages.[ch], page_style.[ch], page_sensor_data.[ch], page_ha_ctrl.[ch], page_ha_mix.[ch]
+main/pages/     pages.[ch], page_style.[ch], page_showroom*.[ch], page_wled.[ch]；page_sensor_data / page_ha_ctrl / page_ha_mix 源码保留但未注册
 main/ha/        entity_registry.*, entity_core.*, ha_control_binding.[ch], ha_switch_sync.[ch],
                 ha_mqtt.c, ha_sensor.c, ha_switch.c, ha_config.c, ha_tls.c,
                 native_api*.c, native_config.c
@@ -68,7 +70,7 @@ main/assets/    ui_img_*.c, ui_font_font0.c（图像/字体资源）
 #define NAV_TILE_MAX 12
 
 typedef struct {
-    const char *id;                 /* 唯一标识，例如 "ha_data", "ha_ctrl", "ha_mix" */
+    const char *id;                 /* 唯一标识，例如 "showroom", "showroom_maint", "wled" */
     void (*create)(lv_obj_t *tile); /* 持 LVGL 锁调用：在 tile 内构建控件 */
     void (*subscribe)(void);        /* 可选，锁外调用：注册 view_event 订阅 */
 } nav_page_desc_t;
@@ -81,7 +83,9 @@ void      nav_go_tile(int tile_idx);
 void      nav_go_tile_id(const char *id);
 ```
 
-- 默认 3 个业务页在 `main/pages/pages.c` 的 `k_default_pages[]` 中按顺序注册（`ha_data` / `ha_ctrl` / `ha_mix`），固件和模拟器共用同一入口 `pages_register_all()`。
+- 默认 3 个业务页在 `main/pages/pages.c` 的 `k_default_pages[]` 中按顺序注册（`showroom` / `showroom_maint` / `wled`），固件和模拟器共用同一入口 `pages_register_all()`；`ha_data` / `ha_ctrl` / `ha_mix` 三页源码保留但未注册。
+- Showroom 首页 READY 为“灯光检测”（协议 mode `light`）与“动作检测”（协议 mode `motion`）两排，每排独立开始按钮；可用性取快照 `modes[].ok` / `modes[].msg`，不可用时显示原因并禁用该排按钮。
+- LED 灯带页（`page_wled.c`）通过共享 MQTT 客户端控制 WLED：开关、0–255 亮度滑块和 `main/wled/wled_presets.h` 的 6 个预设；亮度按 200 ms 节流并补发松手值，MQTT 离线时命令直接丢弃。
 - 弹窗/设置使用 `lv_layer_top()` 作为父容器（悬浮在 tileview 之上）；Settings 齿轮自动挂到 `0..nav_get_tile_count()-1`，Wi-Fi 图标挂到 `nav_get_tile(0)`。
 
 ---
@@ -148,6 +152,7 @@ event loop 或 timeout。启动顺序在 LVGL 初始化后调用 `view_event_ini
 | 规则 | 说明 |
 |------|------|
 | 访问 LVGL 必须持锁 | `lv_port_sem_take()` / `lv_port_sem_give()`（`nav_add_page` 已持锁调用 `create`，锁外调用 `subscribe`） |
+| LVGL 控件内存 | `CONFIG_LV_USE_CUSTOM_MALLOC=y`，由 `main/lv_mem_psram.c` 优先分配到 PSRAM（`MALLOC_CAP_SPIRAM`）并回退默认堆；CMake 用 `-u lv_mem_init` 链接。控件放内部 RAM 会挤占 MQTT 任务栈，启动时报 `Error create mqtt task` |
 | 业务页面布局 | `main/pages/*.c` 使用 `page_style.h` + LVGL 9 Flex/Grid（`static const int32_t` 网格数组），禁止 `lv_obj_set_pos()` |
 | 页面边界 | `main/nav/` 禁止 include `pages/` 或 `ha/`；`main/pages/` 禁止 include 硬件/传输内部头 |
 | 字体一致性 | 启用的 Montserrat 字号（当前 `14, 18, 20, 24, 26, 28`）必须在 `sdkconfig.defaults` 与 `sim/lv_conf.h` 保持 1:1 一致 |
@@ -218,3 +223,4 @@ python3 scripts/test_project_knowledge.py
 | Grid 布局错乱或崩溃 | 栈上局部数组传给 `lv_obj_set_grid_dsc_array` | 网格数组必须声明为 `static const int32_t` |
 | 模拟器有字体但固件链接报错 | `sim/lv_conf.h` 与 `sdkconfig.defaults` 字号不同步 | 同步两边并跑 `scripts/test_pages_layout_and_fonts.py` |
 | LVGL assert / crash | 未持锁访问 LVGL | 加 `lv_port_sem_take/give` |
+| `Error create mqtt task`（MQTT 客户端无法启动） | LVGL 控件占用内部 RAM，MQTT 任务栈分不到连续块 | 保持 `CONFIG_LV_USE_CUSTOM_MALLOC=y` 与 `main/lv_mem_psram.c`（PSRAM 分配），确认 `main/CMakeLists.txt` 链接 `-u lv_mem_init` |

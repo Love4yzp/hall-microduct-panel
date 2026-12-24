@@ -12,7 +12,7 @@
 
 #define LV_PORT_TASK_DELAY_MS        (5)
 #define LV_PORT_TASK_MAX_SLEEP_MS    (500)
-#define LV_PORT_TASK_STACK_SIZE      (8192)
+#define LV_PORT_TASK_STACK_SIZE      (10240)
 #define LV_PORT_HEALTH_HEARTBEAT_MS  (500)
 
 static const char *TAG = "lvgl_port";

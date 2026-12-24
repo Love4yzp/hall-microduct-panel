@@ -31,6 +31,8 @@ union view_event_payload_extent {
     struct view_data_ha_switch_publish_result ha_switch_publish_result;
     struct view_data_showroom_state showroom_state;
     struct view_data_showroom_cmd showroom_cmd;
+    struct view_data_wled_state wled_state;
+    struct view_data_wled_cmd wled_cmd;
 };
 
 #define VIEW_EVENT_MAX_PAYLOAD_SIZE sizeof(union view_event_payload_extent)

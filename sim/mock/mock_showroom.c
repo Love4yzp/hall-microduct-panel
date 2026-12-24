@@ -11,21 +11,49 @@
 
 static struct showroom_tracker s_sim_tracker;
 
+#define MODES_JSON(motion_label, motion_ok, motion_msg) \
+    "\"modes\":[" \
+      "{\"key\":\"light\",\"label\":\"灯光质检\",\"eta_s\":10,\"ok\":true,\"msg\":\"\"}," \
+      "{\"key\":\"motion\",\"label\":\"" motion_label "\",\"eta_s\":40,\"ok\":" motion_ok ",\"msg\":\"" motion_msg "\"}" \
+    "],"
+#define MODES_BOTH_OK MODES_JSON("动作质检", "true", "")
+
+static const char *k_json_ready_partial =
+    "{\"v\":1,\"seq\":104,\"boot_id\":\"9f3a61c2\",\"state\":\"READY\","
+    MODES_JSON("动作质检 · 不可用", "false", "相机B离线")
+    "\"error\":null}";
+
+static const char *k_json_motion =
+    "{\"v\":1,\"seq\":1843,\"boot_id\":\"9f3a61c2\",\"state\":\"RUNNING\","
+    MODES_BOTH_OK
+    "\"run\":{\"id\":\"20261223-160000-motion\",\"mode\":\"motion\","
+      "\"elapsed_s\":12.0,\"eta_s\":40,"
+      "\"stage\":{\"idx\":2,\"total\":3,\"key\":\"stand\",\"label\":\"站立\"},"
+      "\"step\":{\"idx\":3,\"total\":5,\"key\":\"visitor_stand\",\"label\":\"请按 A 键：站起来\","
+        "\"cam\":\"B\",\"attempt\":1,\"say\":\"请按 A 键，鸭子站起来后先不动，没动时先按 Start 键\"},"
+      "\"counts\":{\"pass\":2,\"fail\":0,\"na\":0,\"error\":0}},"
+    "\"error\":null}";
+
+static const char *k_json_motion_timeout =
+    "{\"v\":1,\"seq\":1901,\"boot_id\":\"9f3a61c2\",\"state\":\"RESULT\","
+    MODES_BOTH_OK
+    "\"run\":{\"id\":\"20261223-160000-motion\",\"mode\":\"motion\","
+      "\"elapsed_s\":52.0,\"eta_s\":40,"
+      "\"counts\":{\"pass\":2,\"fail\":0,\"na\":1,\"error\":0},"
+      "\"result\":\"INCOMPLETE\","
+      "\"failed\":[{\"key\":\"visitor_stand\",\"label\":\"请按 A 键：站起来\",\"result\":\"NA\",\"reasons\":[\"VISITOR_TIMEOUT\"]}]},"
+    "\"error\":null}";
+
 static const char *k_json_idle =
     "{"
     "\"v\":1,\"seq\":101,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:25:00.000+08:00\","
     "\"state\":\"IDLE\",\"since\":\"2026-12-21T15:24:50.000+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{"
       "\"ok\":false,\"at\":\"2026-12-21T15:24:58.000+08:00\","
       "\"items\":{"
-        "\"duck\":{\"ok\":true,\"msg\":\"SSH\"},"
-        "\"script\":{\"ok\":true,\"msg\":\"\"},"
+        "\"duck\":{\"ok\":true,\"msg\":\"wifi\"},"
         "\"cam_a\":{\"ok\":true,\"msg\":\"1.3.23\"},"
         "\"cam_b\":{\"ok\":false,\"msg\":\"离线\"},"
         "\"light\":{\"ok\":true,\"msg\":\"\"}"
@@ -42,11 +70,7 @@ static const char *k_json_preflight =
     "{"
     "\"v\":1,\"seq\":102,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:26:00.000+08:00\","
     "\"state\":\"PREFLIGHT\",\"since\":\"2026-12-21T15:25:58.000+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{\"ok\":false,\"at\":null,\"items\":{},\"battery_v\":null},"
     "\"light\":{\"on\":null},"
@@ -58,17 +82,12 @@ static const char *k_json_ready =
     "{"
     "\"v\":1,\"seq\":103,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:28:05.000+08:00\","
     "\"state\":\"READY\",\"since\":\"2026-12-21T15:28:01.553+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{"
       "\"ok\":true,\"at\":\"2026-12-21T15:28:01.553+08:00\","
       "\"items\":{"
-        "\"duck\":{\"ok\":true,\"msg\":\"\"},"
-        "\"script\":{\"ok\":true,\"msg\":\"\"},"
+        "\"duck\":{\"ok\":true,\"msg\":\"wifi\"},"
         "\"cam_a\":{\"ok\":true,\"msg\":\"1.3.23\"},"
         "\"cam_b\":{\"ok\":true,\"msg\":\"1.3.23\"},"
         "\"light\":{\"ok\":true,\"msg\":\"\"}"
@@ -84,15 +103,11 @@ static const char *k_json_running =
     "{"
     "\"v\":1,\"seq\":1842,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:30:35.120+08:00\","
     "\"state\":\"RUNNING\",\"since\":\"2026-12-21T15:30:12.004+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{\"ok\":true,\"at\":\"2026-12-21T15:28:01.553+08:00\",\"items\":{},\"battery_v\":7.92},"
     "\"run\":{"
-      "\"id\":\"20261221-153012-quick\",\"mode\":\"quick\","
+      "\"id\":\"20261221-153012-light\",\"mode\":\"light\","
       "\"started_at\":\"2026-12-21T15:30:12.004+08:00\","
       "\"elapsed_s\":23.1,\"eta_s\":75,"
       "\"stage\":{\"idx\":2,\"total\":4,\"key\":\"led_front\",\"label\":\"正面灯\"},"
@@ -109,11 +124,7 @@ static const char *k_json_aborting =
     "{"
     "\"v\":1,\"seq\":1850,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:30:43.000+08:00\","
     "\"state\":\"ABORTING\",\"since\":\"2026-12-21T15:30:42.500+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{\"ok\":true,\"at\":\"2026-12-21T15:28:01.553+08:00\",\"items\":{},\"battery_v\":7.90},"
     "\"light\":{\"on\":false},"
@@ -125,15 +136,11 @@ static const char *k_json_result_state =
     "{"
     "\"v\":1,\"seq\":1900,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:31:24.000+08:00\","
     "\"state\":\"RESULT\",\"since\":\"2026-12-21T15:31:23.800+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{\"ok\":true,\"at\":\"2026-12-21T15:28:01.553+08:00\",\"items\":{},\"battery_v\":7.88},"
     "\"run\":{"
-      "\"id\":\"20261221-153012-fault\",\"mode\":\"fault\","
+      "\"id\":\"20261221-153012-light\",\"mode\":\"light\","
       "\"started_at\":\"2026-12-21T15:30:12.004+08:00\","
       "\"elapsed_s\":71.8,\"eta_s\":80,"
       "\"counts\":{\"pass\":19,\"fail\":1,\"na\":0,\"error\":0},"
@@ -149,11 +156,7 @@ static const char *k_json_locked =
     "{"
     "\"v\":1,\"seq\":2001,\"boot_id\":\"9f3a61c2\",\"ts\":\"2026-12-21T15:40:00.000+08:00\","
     "\"state\":\"LOCKED\",\"since\":\"2026-12-21T15:39:59.000+08:00\","
-    "\"modes\":["
-      "{\"key\":\"quick\",\"label\":\"快速演示\",\"eta_s\":75},"
-      "{\"key\":\"full\",\"label\":\"完整质检\",\"eta_s\":180},"
-      "{\"key\":\"fault\",\"label\":\"故障演示\",\"eta_s\":80}"
-    "],"
+    MODES_BOTH_OK
     "\"duck\":{\"sn\":\"MD2611000042\",\"name\":\"Demo Duck\"},"
     "\"preflight\":{\"ok\":false,\"at\":\"2026-12-21T15:39:50.000+08:00\",\"items\":{},\"battery_v\":7.10},"
     "\"light\":{\"on\":null},"
@@ -182,6 +185,12 @@ static void apply_sample(const char *name)
             showroom_tracker_on_state(&s_sim_tracker, k_json_aborting, strlen(k_json_aborting), 1000);
         } else if (strcmp(name, "result") == 0) {
             showroom_tracker_on_state(&s_sim_tracker, k_json_result_state, strlen(k_json_result_state), 1000);
+        } else if (strcmp(name, "ready_partial") == 0) {
+            showroom_tracker_on_state(&s_sim_tracker, k_json_ready_partial, strlen(k_json_ready_partial), 1000);
+        } else if (strcmp(name, "motion") == 0) {
+            showroom_tracker_on_state(&s_sim_tracker, k_json_motion, strlen(k_json_motion), 1000);
+        } else if (strcmp(name, "motion_timeout") == 0) {
+            showroom_tracker_on_state(&s_sim_tracker, k_json_motion_timeout, strlen(k_json_motion_timeout), 1000);
         } else if (strcmp(name, "locked") == 0) {
             showroom_tracker_on_state(&s_sim_tracker, k_json_locked, strlen(k_json_locked), 1000);
         } else {
@@ -218,7 +227,7 @@ static void on_sim_cmd(
             apply_sample("preflight");
             break;
         case SHOWROOM_CMD_START:
-            apply_sample("running");
+            apply_sample(strcmp(cmd.mode, "motion") == 0 ? "motion" : "running");
             break;
         case SHOWROOM_CMD_ABORT:
             apply_sample("aborting");

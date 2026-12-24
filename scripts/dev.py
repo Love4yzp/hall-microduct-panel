@@ -48,11 +48,16 @@ SIM_SHOT_TARGETS: tuple[tuple[str, dict[str, str]], ...] = (
     ("showroom_idle.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "idle"}),
     ("showroom_preflight.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "preflight"}),
     ("showroom_ready.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready"}),
+    ("showroom_ready_partial.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready_partial"}),
+    ("showroom_motion.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion"}),
+    ("showroom_motion_timeout.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_timeout"}),
     ("showroom_running.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running"}),
     ("showroom_aborting.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "aborting"}),
     ("showroom_result.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result"}),
     ("showroom_locked.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "locked"}),
     ("showroom_maint.png", {"SIM_TILE": "1", "SIM_SHOWROOM_STATE": "ready"}),
+    ("wled.png", {"SIM_TILE": "2"}),
+    ("wled_offline.png", {"SIM_TILE": "2", "SIM_WLED_STATE": "offline"}),
     ("settings.png", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
 )
 PYTHON_ENV_MISMATCH_MARKERS = (

@@ -16,6 +16,7 @@ main/
   view_data_types.h       Authoritative VIEW_EVENT_* ids and payload data types.
   view_event/             Deep delivery module: semantic interface, policy, stats, and ESP Event adapter.
   lv_port.c               LVGL display/touch port. Owns lv_port_sem_take/give for LVGL thread safety.
+  lv_mem_psram.c          LVGL heap backend (CONFIG_LV_USE_CUSTOM_MALLOC) that keeps widget allocations in PSRAM.
 
   nav/                    Dynamic lv_tileview navigation host (NAV_TILE_MAX, nav_register_pages).
   pages/                  Customizable business tile pages, page table (pages.c), and Flex/Grid style tokens (page_style.[ch]).
@@ -29,6 +30,7 @@ main/
   rp2040/                 UART/COBS ingress from the RP2040 co-processor.
   btn/                    Physical button handling and per-press idempotency state.
   mqtt/                   Shared MQTT client lifecycle controller.
+  wled/                   LED strip (WLED) payloads, throttle, and UI-free model on the shared MQTT client.
   storage/                NVS helpers.
   cmd/                    Serial command interface.
   lvgl_health/            LVGL task heartbeat and stall diagnostics.
@@ -53,7 +55,7 @@ app_main()
        nav_init()
        → indicator_display_view_init
        → indicator_ha_view_init (ha_config_view_init + ha_control_binding_init)
-       → pages_register_all (page_style_init + nav_register_pages: ha_data, ha_ctrl, ha_mix)
+       → pages_register_all (page_style_init + nav_register_pages: showroom, showroom_maint, wled)
        → indicator_wifi_view_init (tile-0 status icon + Wi-Fi modal)
        → settings_view_init (gear button on tiles 0..nav_get_tile_count()-1 + settings modal)
   5. indicator_model_init()
@@ -211,6 +213,18 @@ Allowed LVGL ownership is intentionally narrow:
 | `*_view.c` and `*_screen.c` files | System modal widgets and callbacks |
 | model/controller files | No LVGL object ownership |
 
+### LVGL widget memory
+
+`sdkconfig.defaults` selects `CONFIG_LV_USE_CUSTOM_MALLOC=y`, and
+`main/lv_mem_psram.c` implements the LVGL allocator hooks (`lv_malloc_core`,
+`lv_realloc_core`, `lv_free_core`). Allocations prefer PSRAM
+(`MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT`) and fall back to the default ESP heap;
+`main/CMakeLists.txt` links `-u lv_mem_init` so the hooks replace LVGL's own
+allocator. Keeping widgets in internal RAM eventually leaves no contiguous block
+for the MQTT task stack, and client start fails with `Error create mqtt task`.
+Widget objects and their buffers belong in PSRAM; do not reintroduce a plain
+internal-RAM allocator or LVGL's static TLSF pool.
+
 ### LVGL health diagnostics
 
 `lv_port.c` owns the LVGL-side heartbeat adapter. A periodic LVGL timer invokes
@@ -223,6 +237,24 @@ the device. Stall policy is isolated in the host-testable
 `docs/stability/milestone-3-lvgl-health.md`.
 
 ---
+
+## Showroom and LED strip pages
+
+The default page table registers `showroom`, `showroom_maint`, and `wled`. The
+older `ha_data`, `ha_ctrl`, and `ha_mix` page sources remain in `main/pages/`
+but are not registered.
+
+The showroom READY view shows two independent rows, one for the protocol mode
+`light` (灯光检测) and one for `motion` (动作检测). Each row's availability comes
+from that mode's `modes[].ok` and `modes[].msg` in the runner snapshot: an
+unavailable row shows the message and disables its own 开始 button, and a
+started row sends `SHOWROOM_CMD_START` with its own mode key.
+
+The LED strip page (`pages/page_wled.c`) drives both WLED nodes through
+their group topic using `wled/` on the shared MQTT client: power switch, 0-255 brightness slider, and
+the six presets in `wled/wled_presets.h`. Brightness commands are throttled to
+one per 200 ms plus the released value, and commands are dropped while MQTT is
+offline. Brightness and online feedback come from node 1 only.
 
 ## Architectural Pattern
 

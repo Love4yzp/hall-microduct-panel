@@ -25,13 +25,15 @@ The parser maps packet types to sensor IDs and calls `update_sensor_data()`.
 The model updates the cached value and publishes `VIEW_EVENT_SENSOR_DATA` via
 `view_event_publish_state()`.
 
-Display pages live in the Customizable Template Zone under `main/pages/`:
+Display pages live in the Customizable Template Zone under `main/pages/`.
+The default page table registers `showroom`, `showroom_maint`, and `wled`; the
+two sensor page sources below are preserved but not registered:
 
-- `main/pages/page_sensor_data.c` (Tile 0: Temp, Humidity, tVOC, CO₂)
-- `main/pages/page_ha_mix.c` (Tile 2: Temp and Humidity summary cards)
+- `main/pages/page_sensor_data.c` (unregistered sample: Temp, Humidity, tVOC, CO₂)
+- `main/pages/page_ha_mix.c` (unregistered sample: Temp and Humidity summary cards)
 
-Both pages subscribe to `VIEW_EVENT_SENSOR_DATA` in their `subscribe()` hook and
-update LVGL labels while holding the LVGL port semaphore.
+Both sample pages subscribe to `VIEW_EVENT_SENSOR_DATA` in their `subscribe()`
+hook and update LVGL labels while holding the LVGL port semaphore.
 
 ## UI Containment
 
