@@ -3,6 +3,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "lv_port.h"
+#include "page_showroom_text.h"
 #include "page_style.h"
 #include "showroom_protocol.h"
 #include "showroom_store.h"
@@ -17,40 +18,30 @@
 
 static const char *TAG = "page_showroom_maint";
 
-static const int32_t k_maint_cols[] = {
-    LV_GRID_FR(1),
-    LV_GRID_FR(1),
-    LV_GRID_TEMPLATE_LAST,
-};
-
-static const int32_t k_maint_rows[] = {
-    58,
-    58,
-    LV_GRID_TEMPLATE_LAST,
-};
-
 typedef struct {
     lv_obj_t *root;
     lv_obj_t *status_dot;
     lv_obj_t *status_lbl;
-    lv_obj_t *light_btn;
-    lv_obj_t *light_lbl;
+    lv_obj_t *notice_lbl;
+    lv_obj_t *preflight_btn;
+    lv_obj_t *lamp_off_btn;
     lv_obj_t *unlock_btn;
+    lv_obj_t *dev_rows[SHOWROOM_DEVICE_MAX];
+    lv_obj_t *dev_names[SHOWROOM_DEVICE_MAX];
+    lv_obj_t *dev_msgs[SHOWROOM_DEVICE_MAX];
     lv_obj_t *url_lbl;
     lv_obj_t *qr_obj;
 } maint_ui_t;
 
 static maint_ui_t s_ui;
 static bool s_subscribed = false;
-static enum showroom_light_state s_light_state = SHOWROOM_LIGHT_UNKNOWN;
 static char s_last_qr_url[128] = "";
 
-static void post_maint_cmd(enum showroom_cmd_kind kind, bool on)
+static void post_maint_cmd(enum showroom_cmd_kind kind)
 {
     struct view_data_showroom_cmd cmd;
     memset(&cmd, 0, sizeof(cmd));
     cmd.kind = (uint8_t)kind;
-    cmd.on = on;
     view_event_delivery_t delivery =
         view_event_post_command(VIEW_EVENT_SHOWROOM_CMD, &cmd, sizeof(cmd));
     if (delivery != VIEW_EVENT_DELIVERY_ENQUEUED) {
@@ -61,25 +52,19 @@ static void post_maint_cmd(enum showroom_cmd_kind kind, bool on)
 static void on_preflight_clicked(lv_event_t *e)
 {
     (void)e;
-    post_maint_cmd(SHOWROOM_CMD_PREFLIGHT, false);
+    post_maint_cmd(SHOWROOM_CMD_PREFLIGHT);
 }
 
 static void on_duck_reset_clicked(lv_event_t *e)
 {
     (void)e;
-    post_maint_cmd(SHOWROOM_CMD_DUCK_RESET, false);
-}
-
-static void on_light_clicked(lv_event_t *e)
-{
-    (void)e;
-    post_maint_cmd(SHOWROOM_CMD_LIGHT, s_light_state != SHOWROOM_LIGHT_ON);
+    post_maint_cmd(SHOWROOM_CMD_DUCK_RESET);
 }
 
 static void on_unlock_clicked(lv_event_t *e)
 {
     (void)e;
-    post_maint_cmd(SHOWROOM_CMD_UNLOCK, false);
+    post_maint_cmd(SHOWROOM_CMD_UNLOCK);
 }
 
 static void on_root_delete(lv_event_t *e)
@@ -90,30 +75,22 @@ static void on_root_delete(lv_event_t *e)
 }
 
 static lv_obj_t *create_maint_btn(
-    lv_obj_t *parent,
-    const char *text,
-    uint32_t bg_hex,
-    int32_t col,
-    int32_t row,
-    lv_event_cb_t cb,
-    lv_obj_t **out_lbl)
+    lv_obj_t *parent, const char *text, uint32_t bg_hex, lv_event_cb_t cb)
 {
     lv_obj_t *btn = lv_button_create(parent);
     lv_obj_remove_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_grow(btn, 1);
+    lv_obj_set_height(btn, lv_pct(100));
     lv_obj_set_style_bg_color(btn, lv_color_hex(bg_hex), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(btn, lv_color_hex(0x3A3F45), LV_PART_MAIN | LV_STATE_DISABLED);
     lv_obj_set_style_radius(btn, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_width(btn, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_width(btn, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_grid_cell(
-        btn, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
 
     lv_obj_t *lbl = page_create_label(
         btn, text, UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
     lv_obj_center(lbl);
-    if (out_lbl != NULL) {
-        *out_lbl = lbl;
-    }
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
     return btn;
 }
@@ -124,38 +101,54 @@ static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
         return;
     }
 
-    s_light_state = snap->light_state;
-
-    uint32_t dot_col = snap->runner_online ? 0x43A047 : 0xE53935;
+    bool linked = !snap->offline_overlay;
     lv_obj_set_style_bg_color(
-        s_ui.status_dot, lv_color_hex(dot_col), LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    char sbuf[96];
-    snprintf(sbuf, sizeof(sbuf), "控制器: %s · 状态: %s",
-             snap->runner_online ? "在线" : "离线",
-             showroom_state_name(snap->state));
-    lv_label_set_text(s_ui.status_lbl, sbuf);
-
-    if (snap->light_state == SHOWROOM_LIGHT_ON) {
-        lv_label_set_text(s_ui.light_lbl, "灯箱: 已开");
-        lv_obj_set_style_bg_color(
-            s_ui.light_btn, lv_color_hex(0xF57C00), LV_PART_MAIN | LV_STATE_DEFAULT);
-    } else if (snap->light_state == SHOWROOM_LIGHT_OFF) {
-        lv_label_set_text(s_ui.light_lbl, "灯箱: 已关");
-        lv_obj_set_style_bg_color(
-            s_ui.light_btn, lv_color_hex(0x455A64), LV_PART_MAIN | LV_STATE_DEFAULT);
+        s_ui.status_dot, lv_color_hex(linked ? 0x81C784 : 0xFF8A80),
+        LV_PART_MAIN | LV_STATE_DEFAULT);
+    if (linked) {
+        lv_label_set_text_fmt(
+            s_ui.status_lbl, "控制器在线 · %s",
+            showroom_state_text(snap->has_state ? snap->state : SHOWROOM_STATE_UNKNOWN));
     } else {
-        lv_label_set_text(s_ui.light_lbl, "灯箱: 未知");
-        lv_obj_set_style_bg_color(
-            s_ui.light_btn, lv_color_hex(0x546E7A), LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_label_set_text(
+            s_ui.status_lbl,
+            !snap->mqtt_connected ? "面板未连接 MQTT"
+                : snap->runner_online ? "控制器没有响应" : "控制器离线");
     }
+    lv_label_set_text(s_ui.notice_lbl, snap->notice_msg);
 
-    if (snap->state == SHOWROOM_STATE_LOCKED) {
-        lv_obj_set_style_bg_color(
-            s_ui.unlock_btn, lv_color_hex(0xD84315), LV_PART_MAIN | LV_STATE_DEFAULT);
-    } else {
-        lv_obj_set_style_bg_color(
-            s_ui.unlock_btn, lv_color_hex(0x455A64), LV_PART_MAIN | LV_STATE_DEFAULT);
+    /* Offer only what the runner accepts in this state (PROTOCOL.md section 4). */
+    enum showroom_state_kind st = snap->state;
+    bool resting = linked && snap->has_state &&
+                   (st == SHOWROOM_STATE_IDLE || st == SHOWROOM_STATE_READY ||
+                    st == SHOWROOM_STATE_RESULT);
+    bool locked = linked && snap->has_state && st == SHOWROOM_STATE_LOCKED;
+    lv_obj_set_state(s_ui.preflight_btn, LV_STATE_DISABLED, !resting);
+    lv_obj_set_state(s_ui.lamp_off_btn, LV_STATE_DISABLED, !resting && !locked);
+    lv_obj_set_state(s_ui.unlock_btn, LV_STATE_DISABLED, !locked);
+
+    /* Raw device messages belong here, for the technician. */
+    struct showroom_device_view devices[SHOWROOM_DEVICE_MAX];
+    size_t count = showroom_list_devices(snap, devices);
+    for (size_t i = 0; i < SHOWROOM_DEVICE_MAX; i++) {
+        if (i >= count) {
+            lv_obj_add_flag(s_ui.dev_rows[i], LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        const struct showroom_preflight_item *item = devices[i].item;
+        lv_obj_remove_flag(s_ui.dev_rows[i], LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(s_ui.dev_names[i], devices[i].name);
+        char msg[96];
+        int n = snprintf(msg, sizeof(msg), "%s%s%s", item->ok ? "正常" : "异常",
+                         item->msg[0] ? " · " : "", item->msg);
+        /* battery_v is read from the light-zone duck, not from state.duck */
+        if (item == &snap->pf_duck && item->ok && snap->has_battery_v) {
+            snprintf(msg + n, sizeof(msg) - (size_t)n, " · %.2fV", (double)snap->battery_v);
+        }
+        lv_label_set_text(s_ui.dev_msgs[i], msg);
+        lv_obj_set_style_text_color(
+            s_ui.dev_msgs[i], lv_color_hex(item->ok ? 0x81C784 : 0xFF8A80),
+            LV_PART_MAIN | LV_STATE_DEFAULT);
     }
 
     const char *url = snap->dashboard_url[0] ? snap->dashboard_url : "未配置大屏地址";
@@ -224,7 +217,7 @@ void page_showroom_maint_create(lv_obj_t *tile)
 
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_bottom(content, 18, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_row(content, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_row(content, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
     s_ui.root = content;
     lv_obj_add_event_cb(content, on_root_delete, LV_EVENT_DELETE, NULL);
 
@@ -248,24 +241,52 @@ void page_showroom_maint_create(lv_obj_t *tile)
     lv_obj_set_style_bg_opa(s_ui.status_dot, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     s_ui.status_lbl = page_create_label(
-        st_card, "控制器: 离线", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+        st_card, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    s_ui.notice_lbl = page_create_label(
+        st_card, "", UI_FONT_ZH_BODY, lv_color_hex(0xFFB74D));
+    lv_obj_set_flex_grow(s_ui.notice_lbl, 1);
+    lv_label_set_long_mode(s_ui.notice_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(
+        s_ui.notice_lbl, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    /* 2x2 Maintenance action buttons */
-    lv_obj_t *grid = lv_obj_create(content);
-    lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_width(grid, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(grid, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_width(grid, lv_pct(100));
-    lv_obj_set_height(grid, LV_SIZE_CONTENT);
-    lv_obj_set_grid_dsc_array(grid, k_maint_cols, k_maint_rows);
-    lv_obj_set_style_pad_row(grid, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_column(grid, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_t *btn_row = lv_obj_create(content);
+    lv_obj_remove_flag(btn_row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(btn_row, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(btn_row, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_all(btn_row, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_column(btn_row, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_size(btn_row, lv_pct(100), 56);
+    lv_obj_set_flex_flow(btn_row, LV_FLEX_FLOW_ROW);
+    s_ui.preflight_btn = create_maint_btn(btn_row, "重新自检", 0x1976D2, on_preflight_clicked);
+    s_ui.lamp_off_btn = create_maint_btn(btn_row, "鸭子熄灯", 0x455A64, on_duck_reset_clicked);
+    s_ui.unlock_btn = create_maint_btn(btn_row, "解除锁定", 0xB45309, on_unlock_clicked);
 
-    (void)create_maint_btn(grid, "重新自检", 0x0288D1, 0, 0, on_preflight_clicked, NULL);
-    (void)create_maint_btn(grid, "鸭子复位", 0x546E7A, 1, 0, on_duck_reset_clicked, NULL);
-    s_ui.light_btn = create_maint_btn(grid, "灯箱: 未知", 0x546E7A, 0, 1, on_light_clicked, &s_ui.light_lbl);
-    s_ui.unlock_btn = create_maint_btn(grid, "解除锁定", 0x455A64, 1, 1, on_unlock_clicked, NULL);
+    lv_obj_t *dev_card = page_create_card(content, false);
+    lv_obj_set_width(dev_card, lv_pct(100));
+    lv_obj_set_height(dev_card, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_ver(dev_card, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_hor(dev_card, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_row(dev_card, 4, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_flex_flow(dev_card, LV_FLEX_FLOW_COLUMN);
+    for (size_t i = 0; i < SHOWROOM_DEVICE_MAX; i++) {
+        lv_obj_t *row = lv_obj_create(dev_card);
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_border_width(row, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_pad_all(row, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_pad_column(row, 12, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        s_ui.dev_rows[i] = row;
+        s_ui.dev_names[i] = page_create_label(
+            row, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+        s_ui.dev_msgs[i] = page_create_label(
+            row, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+        lv_obj_set_flex_grow(s_ui.dev_msgs[i], 1);
+        lv_label_set_long_mode(s_ui.dev_msgs[i], LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(
+            s_ui.dev_msgs[i], LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
+    }
 
     /* Dashboard URL + QR code card */
     lv_obj_t *qr_card = page_create_card(content, false);
@@ -279,7 +300,7 @@ void page_showroom_maint_create(lv_obj_t *tile)
 
 #if LV_USE_QRCODE
     s_ui.qr_obj = lv_qrcode_create(qr_card);
-    lv_qrcode_set_size(s_ui.qr_obj, 118);
+    lv_qrcode_set_size(s_ui.qr_obj, 104);
     lv_qrcode_set_dark_color(s_ui.qr_obj, lv_color_hex(0x000000));
     lv_qrcode_set_light_color(s_ui.qr_obj, lv_color_hex(0xFFFFFF));
     lv_obj_set_style_border_color(s_ui.qr_obj, lv_color_hex(0xFFFFFF), 0);

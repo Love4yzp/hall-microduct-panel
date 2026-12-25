@@ -53,8 +53,8 @@ Edit `k_default_pages[]` in `main/pages/pages.c`:
 ```c
 static const nav_page_desc_t k_default_pages[] = {
     { .id = "showroom",       .create = page_showroom_create,       .subscribe = page_showroom_subscribe },
-    { .id = "showroom_maint", .create = page_showroom_maint_create, .subscribe = page_showroom_maint_subscribe },
     { .id = "wled",           .create = page_wled_create,           .subscribe = page_wled_subscribe },
+    { .id = "showroom_maint", .create = page_showroom_maint_create, .subscribe = page_showroom_maint_subscribe },
     { .id = "weather",        .create = page_weather_create,        .subscribe = page_weather_subscribe },
 };
 ```
@@ -168,7 +168,7 @@ identify that entity in Home Assistant's ESPHome integration:
   `scripts/test_ha_switch_protocol.py`.
 - The unregistered sample `main/pages/page_ha_mix.c` displays live local RP2040
   Temp/Humidity via `VIEW_EVENT_SENSOR_DATA` when registered; the default pages
-  are `showroom`, `showroom_maint`, and `wled`. `VIEW_EVENT_HA_SENSOR` remains
+  are `showroom`, `wled`, and `showroom_maint`. `VIEW_EVENT_HA_SENSOR` remains
   intact as an optional MQTT hook for custom pages displaying remote HA sensors.
 
 Verify entity and protocol changes with:

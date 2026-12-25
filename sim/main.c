@@ -23,6 +23,8 @@
 
 #include "mock/mock_sensors.h"
 #include "mock/mock_showroom.h"
+#include "showroom/showroom_photo.h"
+#include "pages/page_showroom.h"
 #include "mock/mock_wled.h"
 
 #include <stdbool.h>
@@ -104,6 +106,16 @@ int main(void)
     mock_sensors_start();
     mock_showroom_start();
     mock_wled_start();
+
+    /* SIM_SHOWROOM_ZOOM=<slot> opens a judged photo enlarged, as a tap would. */
+    const char *zoom_slot = getenv("SIM_SHOWROOM_ZOOM");
+    if (zoom_slot && *zoom_slot) {
+        char *end = NULL;
+        long idx = strtol(zoom_slot, &end, 10);
+        if (end && *end == '\0' && idx >= 0 && idx < SHOWROOM_PHOTO_SLOT_COUNT) {
+            showroom_ui_open_zoom(idx);
+        }
+    }
 
     printf("[sim] entering main loop\n");
 

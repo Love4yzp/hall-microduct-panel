@@ -294,7 +294,7 @@ void page_wled_create(lv_obj_t *tile)
     memset(&s_ui, 0, sizeof(s_ui));
     memset(&s_throttle, 0, sizeof(s_throttle));
 
-    lv_obj_t *content = page_create_shell(tile, "灯带样式");
+    lv_obj_t *content = page_create_shell(tile, "灯光控制");
     if (content == NULL) {
         return;
     }

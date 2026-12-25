@@ -70,7 +70,7 @@ main/assets/    ui_img_*.c, ui_font_font0.c（图像/字体资源）
 #define NAV_TILE_MAX 12
 
 typedef struct {
-    const char *id;                 /* 唯一标识，例如 "showroom", "showroom_maint", "wled" */
+    const char *id;                 /* 唯一标识，例如 "showroom", "wled", "showroom_maint" */
     void (*create)(lv_obj_t *tile); /* 持 LVGL 锁调用：在 tile 内构建控件 */
     void (*subscribe)(void);        /* 可选，锁外调用：注册 view_event 订阅 */
 } nav_page_desc_t;
@@ -83,8 +83,9 @@ void      nav_go_tile(int tile_idx);
 void      nav_go_tile_id(const char *id);
 ```
 
-- 默认 3 个业务页在 `main/pages/pages.c` 的 `k_default_pages[]` 中按顺序注册（`showroom` / `showroom_maint` / `wled`），固件和模拟器共用同一入口 `pages_register_all()`；`ha_data` / `ha_ctrl` / `ha_mix` 三页源码保留但未注册。
-- Showroom 首页 READY 为“灯光检测”（协议 mode `light`）与“动作检测”（协议 mode `motion`）两排，每排独立开始按钮；可用性取快照 `modes[].ok` / `modes[].msg`，不可用时显示原因并禁用该排按钮。
+- 默认 3 个业务页在 `main/pages/pages.c` 的 `k_default_pages[]` 中按顺序注册（`showroom` / `wled` / `showroom_maint`），固件和模拟器共用同一入口 `pages_register_all()`；`ha_data` / `ha_ctrl` / `ha_mix` 三页源码保留但未注册。
+- Showroom 首页 READY 为协议 mode `light` 与 `motion` 两排，名称取 runner 的 `modes[].label`，每排独立开始按钮；可用性取快照 `modes[].ok` / `modes[].msg`，不可用时显示原因并禁用该排按钮。
+- Showroom 失败即时显示：订阅 `$P/step`，RUNNING 中列出本轮失败步骤；协议值到中文文案统一放在 `page_showroom_text.c`。两只鸭子的编号（灯光区 #27 / 动作区 #24）只在 `main/showroom/showroom_stations.h` 配置。runner 报 `disabled` 的灯箱不显示，面板不提供灯箱控制。
 - LED 灯带页（`page_wled.c`）通过共享 MQTT 客户端控制 WLED：开关、0–255 亮度滑块和 `main/wled/wled_presets.h` 的 6 个预设；亮度按 200 ms 节流并补发松手值，MQTT 离线时命令直接丢弃。
 - 弹窗/设置使用 `lv_layer_top()` 作为父容器（悬浮在 tileview 之上）；Settings 齿轮自动挂到 `0..nav_get_tile_count()-1`，Wi-Fi 图标挂到 `nav_get_tile(0)`。
 

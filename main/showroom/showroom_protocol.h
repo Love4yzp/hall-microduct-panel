@@ -17,6 +17,7 @@ extern "C" {
 
 #define SHOWROOM_ACK_TIMEOUT_MS               3000U
 #define SHOWROOM_RUNNING_HEARTBEAT_TIMEOUT_MS 5000U
+#define SHOWROOM_NOTICE_MS                    6000U
 
 enum showroom_state_kind {
     SHOWROOM_STATE_UNKNOWN = 0,
@@ -154,6 +155,7 @@ struct showroom_snapshot {
     char result_mode[24];
     enum showroom_result_kind result_kind;
     float result_duration_s;
+    /* While RUNNING: failures of this run so far, collected from $P/step. */
     uint8_t failed_count;
     struct showroom_failed_item failed[SHOWROOM_MAX_FAILED];
 
@@ -171,6 +173,7 @@ struct showroom_tracker {
     bool pending_ack;
     char pending_cmd_id[36];
     uint64_t pending_cmd_ms;
+    uint64_t notice_since_ms; /* 0: stamped by the next tick */
     bool runner_online_known;
     bool runner_online;
     bool has_running_heartbeat;
@@ -217,6 +220,12 @@ enum showroom_parse_result showroom_tracker_on_result(
     struct showroom_tracker *tracker,
     const char *json,
     size_t len);
+/* $P/step: records a failed step of the current run so it shows immediately.
+ * Returns STALE_SEQ when the event changes nothing on screen. */
+enum showroom_parse_result showroom_tracker_on_step(
+    struct showroom_tracker *tracker,
+    const char *json,
+    size_t len);
 enum showroom_parse_result showroom_tracker_on_ack(
     struct showroom_tracker *tracker,
     const char *json,
@@ -227,6 +236,8 @@ int showroom_tracker_prepare_cmd(
     uint64_t now_ms,
     char *out_json,
     size_t out_size);
+/* The command never left the panel (MQTT offline or queue full). */
+void showroom_tracker_cmd_not_sent(struct showroom_tracker *tracker);
 bool showroom_tracker_tick(struct showroom_tracker *tracker, uint64_t now_ms);
 
 #ifdef __cplusplus
