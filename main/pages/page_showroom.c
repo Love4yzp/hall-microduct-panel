@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "page_showroom_text.h"
 #include "page_style.h"
@@ -53,36 +54,38 @@ static const char *TAG = "page_showroom";
  */
 typedef struct {
     const char *mode;
-    const char *guide;
-    const char *run_hint; /* shown while running when the visitor must act */
+    enum i18n_id guide_id;
+    const char *guide_arg; /* duck number when guide_id is a format string */
+    enum i18n_id run_hint_id; /* I18N_COUNT when no visitor action hint */
     const char *stand_key; /* empty until docs/showroom-pad-keys.json confirms it */
     const char *sit_key;
 } zone_text_t;
 
 static const zone_text_t k_zone_texts[] = {
-    {"light", "自动检测 " SHOWROOM_LIGHT_DUCK " 的白灯，不用手柄", NULL, "", ""},
-    {"motion", "用手柄让 " SHOWROOM_MOTION_DUCK " 站立、坐下\n不要长按 Select",
-     "全身要在相机B画面内", SHOWROOM_KEY_STAND, SHOWROOM_KEY_SIT},
+    {"light", I18N_SR_GUIDE_LIGHT, SHOWROOM_LIGHT_DUCK, I18N_COUNT, "", ""},
+    {"motion", I18N_SR_GUIDE_MOTION_FALLBACK, SHOWROOM_MOTION_DUCK,
+     I18N_SR_RUN_HINT_MOTION, SHOWROOM_KEY_STAND, SHOWROOM_KEY_SIT},
 };
 
 static void format_zone_guide(const zone_text_t *text, char *buf, size_t size)
 {
     if (text->stand_key[0] == '\0' && text->sit_key[0] == '\0') {
-        snprintf(buf, size, "%s", text->guide);
+        snprintf(buf, size, i18n_str(text->guide_id), text->guide_arg);
         return;
     }
-    char how[96];
     if (text->stand_key[0] != '\0' && strcmp(text->stand_key, text->sit_key) == 0) {
-        snprintf(how, sizeof(how), "按 %s 键站立，再按一次坐下", text->stand_key);
+        snprintf(buf, size, i18n_str(I18N_SR_GUIDE_MOTION_SAME_KEY_FMT),
+                 SHOWROOM_MOTION_DUCK, text->stand_key);
     } else if (text->stand_key[0] != '\0' && text->sit_key[0] != '\0') {
-        snprintf(how, sizeof(how), "站立按 %s 键，坐下按 %s 键",
-                 text->stand_key, text->sit_key);
+        snprintf(buf, size, i18n_str(I18N_SR_GUIDE_MOTION_TWO_KEYS_FMT),
+                 SHOWROOM_MOTION_DUCK, text->stand_key, text->sit_key);
     } else if (text->stand_key[0] != '\0') {
-        snprintf(how, sizeof(how), "按 %s 键站立，再让它坐下", text->stand_key);
+        snprintf(buf, size, i18n_str(I18N_SR_GUIDE_MOTION_STAND_KEY_FMT),
+                 SHOWROOM_MOTION_DUCK, text->stand_key);
     } else {
-        snprintf(how, sizeof(how), "站好，按 %s 键坐下", text->sit_key);
+        snprintf(buf, size, i18n_str(I18N_SR_GUIDE_MOTION_SIT_KEY_FMT),
+                 SHOWROOM_MOTION_DUCK, text->sit_key);
     }
-    snprintf(buf, size, "%s：%s\n不要长按 Select", SHOWROOM_MOTION_DUCK, how);
 }
 
 /* One READY row per zone. */
@@ -119,6 +122,7 @@ typedef struct {
 
 typedef struct {
     lv_obj_t *header;
+    lv_obj_t *title_lbl;
     lv_obj_t *root;
     lv_obj_t *notice_bar;
     lv_obj_t *notice_lbl;
@@ -141,8 +145,14 @@ typedef struct {
     lv_obj_t *idle_msgs[SHOWROOM_DEVICE_MAX];
     lv_obj_t *idle_err_card;
     lv_obj_t *idle_err_lbl;
+    lv_obj_t *idle_recheck_lbl;
+
+    /* PREFLIGHT widgets */
+    lv_obj_t *preflight_title_lbl;
+    lv_obj_t *preflight_sub_lbl;
 
     /* READY widgets */
+    lv_obj_t *ready_prompt_lbl;
     zone_row_t zones[SHOWROOM_MAX_MODES];
 
     /* RUNNING widgets */
@@ -160,6 +170,10 @@ typedef struct {
     lv_obj_t *run_abort_bar;
     lv_obj_t *run_abort_lbl;
 
+    /* ABORTING widgets */
+    lv_obj_t *aborting_title_lbl;
+    lv_obj_t *aborting_sub_lbl;
+
     /* RESULT widgets */
     lv_obj_t *res_banner;
     lv_obj_t *res_icon_lbl;
@@ -171,15 +185,21 @@ typedef struct {
     lv_obj_t *res_failed_list;
     lv_obj_t *res_btn_row;
     lv_obj_t *res_retry_btn;
+    lv_obj_t *res_retry_lbl;
     lv_obj_t *res_reset_btn;
+    lv_obj_t *res_reset_lbl;
 
     /* Enlarged judged photo: a modal over the tile; -1 = closed */
     lv_obj_t *zoom_modal;
+    lv_obj_t *zoom_title_lbl;
     lv_obj_t *zoom_img;
+    lv_obj_t *zoom_hint_lbl;
     int8_t zoom_slot;
 
     /* LOCKED widgets */
+    lv_obj_t *locked_title_lbl;
     lv_obj_t *locked_err_lbl;
+    lv_obj_t *locked_hint_lbl;
 
     /* Offline overlay */
     lv_obj_t *offline_overlay;
@@ -191,8 +211,8 @@ static showroom_ui_t s_ui;
 static bool s_subscribed = false;
 static char s_last_result_mode[24] = "";
 static bool s_last_result_is_motion = false;
-static char s_last_missing_text[SHOWROOM_PHOTO_SLOT_COUNT][32] = {
-    "照片未收到", "照片未收到",
+static enum i18n_id s_last_missing_id[SHOWROOM_PHOTO_SLOT_COUNT] = {
+    I18N_SR_PHOTO_MISSING, I18N_SR_PHOTO_MISSING,
 };
 static bool s_retry_allowed = false;
 static enum showroom_state_kind s_last_state = SHOWROOM_STATE_UNKNOWN;
@@ -297,7 +317,7 @@ static void abort_timer_stop(void)
         lv_bar_set_value(s_ui.run_abort_bar, 0, LV_ANIM_OFF);
     }
     if (s_ui.run_abort_lbl != NULL) {
-        lv_label_set_text(s_ui.run_abort_lbl, "长按中止");
+        lv_label_set_text(s_ui.run_abort_lbl, i18n_str(I18N_SR_RUN_HOLD_ABORT));
     }
 }
 
@@ -326,7 +346,7 @@ static void on_abort_btn_event(lv_event_t *e)
         s_abort_press_tick = lv_tick_get();
         s_abort_fired = false;
         if (s_ui.run_abort_lbl != NULL) {
-            lv_label_set_text(s_ui.run_abort_lbl, "继续按住...");
+            lv_label_set_text(s_ui.run_abort_lbl, i18n_str(I18N_SR_RUN_KEEP_HOLDING));
         }
         if (s_abort_timer == NULL) {
             s_abort_timer = lv_timer_create(abort_hold_timer_cb, 50, NULL);
@@ -373,7 +393,9 @@ static void on_root_delete(lv_event_t *e)
     (void)e;
     abort_timer_stop();
     s_ui.zoom_slot = -1;
+    s_ui.zoom_title_lbl = NULL;
     s_ui.zoom_img = NULL;
+    s_ui.zoom_hint_lbl = NULL;
     for (size_t i = 0; i < SHOWROOM_PHOTO_SLOT_COUNT; i++) {
         photo_slot_drop_frame(&s_ui.photo_slots[i]);
     }
@@ -383,9 +405,9 @@ static void on_root_delete(lv_event_t *e)
 
 /* ── Judged photos ───────────────────────────────────────────────────────── */
 
-static const char *const k_photo_labels[2][SHOWROOM_PHOTO_SLOT_COUNT] = {
-    {"亮灯", "关灯"},
-    {"站立", "坐下"},
+static const enum i18n_id k_photo_label_ids[2][SHOWROOM_PHOTO_SLOT_COUNT] = {
+    {I18N_SR_PHOTO_ON, I18N_SR_PHOTO_OFF},
+    {I18N_SR_PHOTO_STAND, I18N_SR_PHOTO_SIT},
 };
 static const char *const k_photo_keys[2][SHOWROOM_PHOTO_SLOT_COUNT] = {
     {SHOWROOM_PHOTO_KEY_ON, SHOWROOM_PHOTO_KEY_OFF},
@@ -551,15 +573,15 @@ static bool result_shows_photos(const struct showroom_snapshot *snap)
 }
 
 /* F2: distinguish unrecognised motion postures from missing photo delivery. */
-static const char *photo_missing_text(
+static enum i18n_id photo_missing_id(
     const struct showroom_snapshot *snap, bool is_motion, size_t idx)
 {
     if (snap->count_error > 0 || snap->result_kind == SHOWROOM_RESULT_ABORTED) {
         /* The round broke off, so there may never have been a shot to send. */
-        return "没有图片";
+        return I18N_SR_PHOTO_NONE;
     }
     if (!is_motion || snap->result_kind == SHOWROOM_RESULT_PASS) {
-        return "照片未收到";
+        return I18N_SR_PHOTO_MISSING;
     }
     bool stand_failed = false;
     bool sit_failed = false;
@@ -576,14 +598,14 @@ static const char *photo_missing_text(
     }
     if (idx == 0) {
         if (stand_failed || (!sit_failed && other_failed)) {
-            return "没识别到站立";
+            return I18N_SR_PHOTO_NO_STAND;
         }
-        return "照片未收到";
+        return I18N_SR_PHOTO_MISSING;
     }
     if (sit_failed || stand_failed || other_failed) {
-        return "没识别到坐下";
+        return I18N_SR_PHOTO_NO_SIT;
     }
-    return "照片未收到";
+    return I18N_SR_PHOTO_MISSING;
 }
 
 /*
@@ -595,8 +617,8 @@ static void sync_photo_slots_locked(void)
     for (size_t i = 0; i < SHOWROOM_PHOTO_SLOT_COUNT; i++) {
         photo_slot_t *slot = &s_ui.photo_slots[i];
         const char *key = k_photo_keys[mode_idx][i];
-        lv_label_set_text(slot->badge_lbl, k_photo_labels[mode_idx][i]);
-        lv_label_set_text(slot->missing, s_last_missing_text[i]);
+        lv_label_set_text(slot->badge_lbl, i18n_str(k_photo_label_ids[mode_idx][i]));
+        lv_label_set_text(slot->missing, i18n_str(s_last_missing_id[i]));
 
         uint32_t generation = showroom_photo_store_generation(key);
         bool present = showroom_photo_store_has(key);
@@ -653,7 +675,9 @@ static void close_zoom_locked(void)
         lv_obj_delete(s_ui.zoom_modal);
         s_ui.zoom_modal = NULL;
     }
+    s_ui.zoom_title_lbl = NULL;
     s_ui.zoom_img = NULL;
+    s_ui.zoom_hint_lbl = NULL;
     s_ui.zoom_slot = -1;
 }
 
@@ -690,8 +714,8 @@ static void open_zoom_locked(size_t idx)
     lv_obj_add_event_cb(modal, on_zoom_clicked, LV_EVENT_CLICKED, NULL);
 
     size_t mode_idx = s_last_result_is_motion ? 1U : 0U;
-    (void)page_create_label(
-        modal, k_photo_labels[mode_idx][idx], UI_FONT_ZH_TITLE,
+    s_ui.zoom_title_lbl = page_create_label(
+        modal, i18n_str(k_photo_label_ids[mode_idx][idx]), UI_FONT_ZH_TITLE,
         lv_color_hex(UI_COLOR_TEXT_PRIMARY));
 
     lv_obj_t *frame = lv_obj_create(modal);
@@ -713,8 +737,9 @@ static void open_zoom_locked(size_t idx)
     lv_image_set_inner_align(img, LV_IMAGE_ALIGN_CONTAIN);
     lv_image_set_src(img, &slot->dsc);
 
-    (void)page_create_label(
-        modal, "点一下返回", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.zoom_hint_lbl = page_create_label(
+        modal, i18n_str(I18N_SR_PHOTO_ZOOM_HINT), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
     s_ui.zoom_slot = (int8_t)idx;
 }
 
@@ -728,6 +753,15 @@ static void refresh_zoom_locked(void)
     if (!slot->loaded || s_ui.zoom_img == NULL) {
         close_zoom_locked();
     } else {
+        size_t mode_idx = s_last_result_is_motion ? 1U : 0U;
+        if (s_ui.zoom_title_lbl != NULL) {
+            lv_label_set_text(
+                s_ui.zoom_title_lbl,
+                i18n_str(k_photo_label_ids[mode_idx][(size_t)s_ui.zoom_slot]));
+        }
+        if (s_ui.zoom_hint_lbl != NULL) {
+            lv_label_set_text(s_ui.zoom_hint_lbl, i18n_str(I18N_SR_PHOTO_ZOOM_HINT));
+        }
         lv_image_set_src(s_ui.zoom_img, &slot->dsc);
     }
 }
@@ -818,7 +852,8 @@ static void build_idle_view(lv_obj_t *parent)
     lv_obj_set_flex_grow(spacer, 1);
 
     lv_obj_t *btn = create_action_btn(
-        s_ui.view_idle, "重新自检", SHOWROOM_COLOR_ACTION, UI_FONT_ZH_TITLE, 58, NULL);
+        s_ui.view_idle, i18n_str(I18N_SR_IDLE_RECHECK_BTN), SHOWROOM_COLOR_ACTION,
+        UI_FONT_ZH_TITLE, 58, &s_ui.idle_recheck_lbl);
     lv_obj_set_width(btn, lv_pct(100));
     lv_obj_add_event_cb(btn, on_preflight_clicked, LV_EVENT_CLICKED, NULL);
 }
@@ -839,10 +874,13 @@ static void build_preflight_view(lv_obj_t *parent)
     lv_obj_set_size(sp, 76, 76);
     lv_obj_set_style_arc_color(sp, lv_color_hex(SHOWROOM_COLOR_INFO), LV_PART_INDICATOR);
 
-    (void)page_create_label(
-        card, "正在自检…", UI_FONT_ZH_HERO, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
-    (void)page_create_label(
-        card, "检查灯光鸭子 " SHOWROOM_LIGHT_DUCK " 和两台相机", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.preflight_title_lbl = page_create_label(
+        card, i18n_str(I18N_SR_PREFLIGHT_TITLE), UI_FONT_ZH_HERO,
+        lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    s_ui.preflight_sub_lbl = page_create_label(
+        card, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    lv_label_set_text_fmt(
+        s_ui.preflight_sub_lbl, i18n_str(I18N_SR_PREFLIGHT_SUB), SHOWROOM_LIGHT_DUCK);
 }
 
 static void build_zone_row(lv_obj_t *parent, zone_row_t *zone)
@@ -851,8 +889,8 @@ static void build_zone_row(lv_obj_t *parent, zone_row_t *zone)
     lv_obj_set_width(zone->card, lv_pct(100));
     lv_obj_set_flex_grow(zone->card, 1);
     lv_obj_set_style_pad_ver(zone->card, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_hor(zone->card, 18, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_column(zone->card, 12, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_hor(zone->card, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_column(zone->card, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_flex_flow(zone->card, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(
         zone->card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -877,8 +915,9 @@ static void build_zone_row(lv_obj_t *parent, zone_row_t *zone)
     }
 
     zone->start_btn = create_action_btn(
-        zone->card, "开始", SHOWROOM_COLOR_ACTION, UI_FONT_ZH_TITLE, 96, &zone->start_lbl);
-    lv_obj_set_width(zone->start_btn, 116);
+        zone->card, i18n_str(I18N_SR_READY_START), SHOWROOM_COLOR_ACTION,
+        UI_FONT_ZH_TITLE, 96, &zone->start_lbl);
+    lv_obj_set_width(zone->start_btn, 120);
     lv_obj_add_event_cb(
         zone->start_btn, on_zone_start_clicked, LV_EVENT_CLICKED, zone);
     lv_obj_add_flag(zone->card, LV_OBJ_FLAG_HIDDEN);
@@ -888,8 +927,9 @@ static void build_ready_view(lv_obj_t *parent)
 {
     s_ui.view_ready = create_state_pane(parent);
 
-    (void)page_create_label(
-        s_ui.view_ready, "请选择检测项目", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.ready_prompt_lbl = page_create_label(
+        s_ui.view_ready, i18n_str(I18N_SR_READY_PROMPT), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
 
     for (size_t i = 0; i < SHOWROOM_MAX_MODES; i++) {
         build_zone_row(s_ui.view_ready, &s_ui.zones[i]);
@@ -910,7 +950,7 @@ static void apply_zone_row(
     lv_label_set_text(zone->title_lbl, name);
     set_pane_visible(zone->guide_lbl, text != NULL);
     if (text != NULL) {
-        char guide[128];
+        char guide[160];
         format_zone_guide(text, guide, sizeof(guide));
         lv_label_set_text(zone->guide_lbl, guide);
     }
@@ -921,14 +961,16 @@ static void apply_zone_row(
         color = SHOWROOM_TEXT_FAIL;
         showroom_format_device_problem(mode->msg, status, sizeof(status));
     } else if (mode->eta_s > 0) {
-        snprintf(status, sizeof(status), "约 %d 秒", (int)mode->eta_s);
+        snprintf(status, sizeof(status), i18n_str(I18N_SR_READY_ETA_FMT), (int)mode->eta_s);
     } else {
         status[0] = '\0';
     }
     lv_label_set_text(zone->status_lbl, status);
     lv_obj_set_style_text_color(
         zone->status_lbl, lv_color_hex(color), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_label_set_text(zone->start_lbl, mode->ok ? "开始" : "不可用");
+    lv_label_set_text(
+        zone->start_lbl,
+        mode->ok ? i18n_str(I18N_SR_READY_START) : i18n_str(I18N_SR_READY_UNAVAILABLE));
     lv_obj_set_state(zone->start_btn, LV_STATE_DISABLED, !mode->ok);
 }
 
@@ -1036,7 +1078,8 @@ static void build_running_view(lv_obj_t *parent)
     lv_obj_set_style_pad_row(abort_btn, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     s_ui.run_abort_lbl = page_create_label(
-        abort_btn, "长按中止", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+        abort_btn, i18n_str(I18N_SR_RUN_HOLD_ABORT), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_PRIMARY));
 
     s_ui.run_abort_bar = lv_bar_create(abort_btn);
     lv_obj_set_size(s_ui.run_abort_bar, lv_pct(100), 6);
@@ -1067,10 +1110,12 @@ static void build_aborting_view(lv_obj_t *parent)
     lv_obj_set_size(sp, 76, 76);
     lv_obj_set_style_arc_color(sp, lv_color_hex(SHOWROOM_COLOR_WARN), LV_PART_INDICATOR);
 
-    (void)page_create_label(
-        card, "正在复位…", UI_FONT_ZH_HERO, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
-    (void)page_create_label(
-        card, "正在收尾，请稍候", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.aborting_title_lbl = page_create_label(
+        card, i18n_str(I18N_SR_ABORTING_TITLE), UI_FONT_ZH_HERO,
+        lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    s_ui.aborting_sub_lbl = page_create_label(
+        card, i18n_str(I18N_SR_ABORTING_SUB), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
 }
 
 /* One thumbnail slot: fills its half of the photo row, with a translucent
@@ -1091,7 +1136,8 @@ static void build_photo_slot(lv_obj_t *row, photo_slot_t *slot, size_t idx)
     lv_obj_add_event_cb(slot->box, on_photo_clicked, LV_EVENT_CLICKED, (void *)idx);
 
     slot->missing = page_create_label(
-        slot->box, "照片未收到", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+        slot->box, i18n_str(I18N_SR_PHOTO_MISSING), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
     lv_obj_set_width(slot->missing, lv_pct(90));
     lv_label_set_long_mode(slot->missing, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(
@@ -1115,7 +1161,7 @@ static void build_photo_slot(lv_obj_t *row, photo_slot_t *slot, size_t idx)
     lv_obj_align(slot->badge, LV_ALIGN_BOTTOM_LEFT, 8, -8);
 
     slot->badge_lbl = page_create_label(
-        slot->badge, k_photo_labels[0][idx], UI_FONT_ZH_BODY,
+        slot->badge, i18n_str(k_photo_label_ids[0][idx]), UI_FONT_ZH_BODY,
         lv_color_hex(UI_COLOR_TEXT_PRIMARY));
 }
 
@@ -1187,12 +1233,14 @@ static void build_result_view(lv_obj_t *parent)
     lv_obj_set_style_pad_column(s_ui.res_btn_row, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     s_ui.res_retry_btn = create_action_btn(
-        s_ui.res_btn_row, "再测一次", SHOWROOM_COLOR_ACTION, UI_FONT_ZH_TITLE, 52, NULL);
+        s_ui.res_btn_row, i18n_str(I18N_SR_RES_RETRY), SHOWROOM_COLOR_ACTION,
+        UI_FONT_ZH_TITLE, 52, &s_ui.res_retry_lbl);
     lv_obj_set_flex_grow(s_ui.res_retry_btn, 1);
     lv_obj_add_event_cb(s_ui.res_retry_btn, on_retry_clicked, LV_EVENT_CLICKED, NULL);
 
     s_ui.res_reset_btn = create_action_btn(
-        s_ui.res_btn_row, "返回", SHOWROOM_COLOR_SECONDARY, UI_FONT_ZH_TITLE, 52, NULL);
+        s_ui.res_btn_row, i18n_str(I18N_COMMON_BACK), SHOWROOM_COLOR_SECONDARY,
+        UI_FONT_ZH_TITLE, 52, &s_ui.res_reset_lbl);
     lv_obj_set_flex_grow(s_ui.res_reset_btn, 1);
     lv_obj_add_event_cb(s_ui.res_reset_btn, on_reset_clicked, LV_EVENT_CLICKED, NULL);
 }
@@ -1212,16 +1260,21 @@ static void build_locked_view(lv_obj_t *parent)
     lv_obj_set_style_pad_all(card, 20, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_row(card, 14, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    (void)page_create_label(
-        card, "检测已锁定", UI_FONT_ZH_HERO, lv_color_hex(0xFF8A80));
+    s_ui.locked_title_lbl = page_create_label(
+        card, i18n_str(I18N_SR_LOCKED_TITLE), UI_FONT_ZH_HERO, lv_color_hex(0xFF8A80));
     s_ui.locked_err_lbl = page_create_label(
         card, "", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
     lv_obj_set_width(s_ui.locked_err_lbl, lv_pct(100));
     lv_obj_set_style_text_align(s_ui.locked_err_lbl, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_label_set_long_mode(s_ui.locked_err_lbl, LV_LABEL_LONG_WRAP);
 
-    (void)page_create_label(
-        card, "在第三屏「系统维护」解除锁定", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.locked_hint_lbl = page_create_label(
+        card, i18n_str(I18N_SR_LOCKED_HINT), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
+    lv_obj_set_width(s_ui.locked_hint_lbl, lv_pct(100));
+    lv_obj_set_style_text_align(
+        s_ui.locked_hint_lbl, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_label_set_long_mode(s_ui.locked_hint_lbl, LV_LABEL_LONG_WRAP);
 }
 
 /* ── Snapshot application (caller holds LVGL lock) ───────────────────────── */
@@ -1254,7 +1307,9 @@ static void apply_idle_locked(const struct showroom_snapshot *snap)
         bool ok = devices[i].item->ok;
         device_failed = device_failed || !ok;
         lv_label_set_text(s_ui.idle_names[i], devices[i].name);
-        lv_label_set_text(s_ui.idle_msgs[i], ok ? "正常" : "异常");
+        lv_label_set_text(
+            s_ui.idle_msgs[i],
+            ok ? i18n_str(I18N_SR_DEV_OK) : i18n_str(I18N_SR_DEV_ERR));
         lv_obj_set_style_text_color(
             s_ui.idle_msgs[i],
             lv_color_hex(ok ? UI_COLOR_TEXT_MUTED : SHOWROOM_TEXT_FAIL),
@@ -1265,13 +1320,13 @@ static void apply_idle_locked(const struct showroom_snapshot *snap)
     }
 
     if (!snap->has_state) {
-        lv_label_set_text(s_ui.idle_title_lbl, "等待控制器状态");
+        lv_label_set_text(s_ui.idle_title_lbl, i18n_str(I18N_SR_IDLE_WAIT_STATE));
         lv_label_set_text(s_ui.idle_meta_lbl, "");
     } else if (device_failed || snap->has_error) {
-        lv_label_set_text(s_ui.idle_title_lbl, "设备未就绪");
-        lv_label_set_text(s_ui.idle_meta_lbl, "会自动重试，详细原因见第三屏「系统维护」");
+        lv_label_set_text(s_ui.idle_title_lbl, i18n_str(I18N_SR_IDLE_NOT_READY));
+        lv_label_set_text(s_ui.idle_meta_lbl, i18n_str(I18N_SR_IDLE_NOT_READY_HINT));
     } else {
-        lv_label_set_text(s_ui.idle_title_lbl, "等待自检");
+        lv_label_set_text(s_ui.idle_title_lbl, i18n_str(I18N_SR_IDLE_WAIT_PREFLIGHT));
         lv_label_set_text(s_ui.idle_meta_lbl, "");
     }
 
@@ -1279,7 +1334,11 @@ static void apply_idle_locked(const struct showroom_snapshot *snap)
     bool show_error = snap->has_error && snap->error_msg[0] != '\0' && !device_failed;
     set_pane_visible(s_ui.idle_err_card, show_error);
     if (show_error) {
-        lv_label_set_text(s_ui.idle_err_lbl, snap->error_msg);
+        char err_buf[160];
+        i18n_format_idle_error_for(
+            i18n_get_lang(), snap->error_code, snap->error_msg,
+            err_buf, sizeof(err_buf));
+        lv_label_set_text(s_ui.idle_err_lbl, err_buf);
     }
 }
 
@@ -1287,32 +1346,36 @@ static void apply_running_locked(const struct showroom_snapshot *snap)
 {
     char name[48];
     showroom_format_mode_name(snap, snap->run_mode, name, sizeof(name));
-    const char *stage = snap->stage_label[0] ? snap->stage_label : snap->stage_key;
+    const char *stage = i18n_stage_label(snap->run_mode, snap->stage_key, snap->stage_label);
     lv_label_set_text_fmt(
         s_ui.run_mode_lbl, "%s%s%s", name, stage[0] ? " · " : "", stage);
 
     char meta[64];
-    int n = snprintf(meta, sizeof(meta), "第 %d/%d 步",
+    int n = snprintf(meta, sizeof(meta), i18n_str(I18N_SR_RUN_STEP_FMT),
                      (int)snap->step_idx, (int)snap->step_total);
-    if (snap->step_cam[0] != '\0') {
-        snprintf(meta + n, sizeof(meta) - (size_t)n, " · 相机%s", snap->step_cam);
+    if (snap->step_cam[0] != '\0' && n >= 0 && (size_t)n < sizeof(meta)) {
+        snprintf(meta + n, sizeof(meta) - (size_t)n,
+                 i18n_str(I18N_SR_RUN_CAM_FMT), snap->step_cam);
     }
     lv_label_set_text(s_ui.run_step_meta_lbl, meta);
     lv_bar_set_range(s_ui.run_progress, 0, snap->step_total > 0 ? snap->step_total : 1);
     lv_bar_set_value(s_ui.run_progress, snap->step_idx, LV_ANIM_OFF);
 
     lv_label_set_text(
-        s_ui.run_step_lbl, snap->step_label[0] ? snap->step_label : snap->step_key);
+        s_ui.run_step_lbl,
+        i18n_step_label(snap->run_mode, snap->step_key, snap->step_label));
     set_pane_visible(s_ui.run_say_lbl, snap->step_say[0] != '\0');
-    lv_label_set_text(s_ui.run_say_lbl, snap->step_say);
+    lv_label_set_text(
+        s_ui.run_say_lbl,
+        i18n_step_say(snap->run_mode, snap->step_key, snap->step_say));
     const zone_text_t *zone = zone_text_for_mode(snap->run_mode);
-    bool visitor_acts = zone != NULL && zone->run_hint != NULL;
+    bool visitor_acts = zone != NULL && zone->run_hint_id != I18N_COUNT;
     lv_obj_set_style_text_font(
         s_ui.run_say_lbl, visitor_acts ? UI_FONT_ZH_TITLE : UI_FONT_ZH_BODY,
         LV_PART_MAIN | LV_STATE_DEFAULT);
     set_pane_visible(s_ui.run_hint_lbl, visitor_acts);
     if (visitor_acts) {
-        lv_label_set_text(s_ui.run_hint_lbl, zone->run_hint);
+        lv_label_set_text(s_ui.run_hint_lbl, i18n_str(zone->run_hint_id));
     }
 
     /* Newest failure; the step event can arrive before the counts catch up */
@@ -1326,10 +1389,11 @@ static void apply_running_locked(const struct showroom_snapshot *snap)
     set_pane_visible(s_ui.run_fail_card, snap->failed_count > 0);
     if (snap->failed_count > 0) {
         const struct showroom_failed_item *item = &snap->failed[snap->failed_count - 1];
-        char reason[96];
+        char reason[128];
         showroom_format_reason(item, reason, sizeof(reason));
+        const char *step_name = i18n_step_label(snap->run_mode, item->key, item->label);
         lv_label_set_text_fmt(
-            s_ui.run_fail_lbl, "× %s（%s）", reason, item->label[0] ? item->label : item->key);
+            s_ui.run_fail_lbl, i18n_str(I18N_SR_RUN_FAIL_FMT), reason, step_name);
         lv_obj_set_style_text_color(
             s_ui.run_fail_lbl, lv_color_hex(step_result_text_color(item->result)),
             LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1338,12 +1402,15 @@ static void apply_running_locked(const struct showroom_snapshot *snap)
     int elapsed = (int)(snap->elapsed_s + 0.5f);
     if (snap->eta_s > elapsed) {
         lv_label_set_text_fmt(
-            s_ui.run_timer_lbl, "已用 %d 秒，约 %d 秒", elapsed, (int)snap->eta_s);
+            s_ui.run_timer_lbl, i18n_str(I18N_SR_RUN_ELAPSED_ETA_FMT),
+            elapsed, (int)snap->eta_s);
     } else {
-        lv_label_set_text_fmt(s_ui.run_timer_lbl, "已用 %d 秒", elapsed);
+        lv_label_set_text_fmt(
+            s_ui.run_timer_lbl, i18n_str(I18N_SR_RUN_ELAPSED_FMT), elapsed);
     }
     lv_label_set_text_fmt(
-        s_ui.run_counts_lbl, "通过 %d · 未通过 %d", (int)snap->count_pass, (int)failed);
+        s_ui.run_counts_lbl, i18n_str(I18N_SR_RUN_COUNTS_FMT),
+        (int)snap->count_pass, (int)failed);
     lv_obj_set_style_text_color(
         s_ui.run_counts_lbl, lv_color_hex(failed > 0 ? SHOWROOM_TEXT_FAIL : UI_COLOR_TEXT_MUTED),
         LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1379,37 +1446,36 @@ static void apply_result_locked(const struct showroom_snapshot *snap)
     apply_shell_density_locked(true);
 
     for (size_t i = 0; i < SHOWROOM_PHOTO_SLOT_COUNT; i++) {
-        snprintf(
-            s_last_missing_text[i], sizeof(s_last_missing_text[i]), "%s",
-            photo_missing_text(snap, is_motion, i));
+        s_last_missing_id[i] = photo_missing_id(snap, is_motion, i);
     }
 
     uint32_t bg = SHOWROOM_COLOR_FAULT;
-    const char *title = "结果未知";
+    const char *title = i18n_str(I18N_SR_RES_UNKNOWN);
     const char *icon = LV_SYMBOL_WARNING;
     switch (snap->result_kind) {
         case SHOWROOM_RESULT_PASS:
             bg = SHOWROOM_COLOR_OK;
-            title = "通过";
+            title = i18n_str(I18N_SR_RES_PASS);
             icon = LV_SYMBOL_OK;
             break;
         case SHOWROOM_RESULT_FAIL:
             bg = SHOWROOM_COLOR_FAIL;
-            title = "未通过";
+            title = i18n_str(I18N_SR_RES_FAIL);
             icon = LV_SYMBOL_CLOSE;
             break;
         case SHOWROOM_RESULT_INCOMPLETE:
             /* A broken device is not something the visitor can retry away. */
             if (snap->count_error > 0) {
-                title = "设备异常，检测中断";
+                title = i18n_str(I18N_SR_RES_DEVICE_ERROR);
             } else {
                 bg = SHOWROOM_COLOR_WARN;
                 title = showroom_needs_site_check(snap)
-                    ? "没测成，请检查现场" : "没测完，请再试一次";
+                    ? i18n_str(I18N_SR_RES_SITE_CHECK)
+                    : i18n_str(I18N_SR_RES_TRY_AGAIN);
             }
             break;
         case SHOWROOM_RESULT_ABORTED:
-            title = "已中止";
+            title = i18n_str(I18N_SR_RES_ABORTED);
             icon = LV_SYMBOL_STOP;
             break;
         default:
@@ -1420,16 +1486,17 @@ static void apply_result_locked(const struct showroom_snapshot *snap)
     lv_label_set_text(s_ui.res_icon_lbl, icon);
     lv_label_set_text(s_ui.res_badge_lbl, title);
 
-    const char *short_mode = is_motion ? "动作" : "灯光";
+    const char *short_mode = i18n_mode_short(rmode);
     float dur = snap->result_duration_s > 0.0f ? snap->result_duration_s : snap->elapsed_s;
     int dur_s = (int)(dur + 0.5f);
     if (snap->result_kind == SHOWROOM_RESULT_PASS) {
-        /* F4: fold "N 个步骤全部通过" into the result banner so photos fill the middle. */
+        /* F4: fold pass count into the result banner so photos fill the middle. */
         lv_label_set_text_fmt(
-            s_ui.res_meta_lbl, "%s · %d 个步骤全部通过 · %d 秒",
+            s_ui.res_meta_lbl, i18n_str(I18N_SR_RES_META_PASS_FMT),
             short_mode, (int)snap->count_pass, dur_s);
     } else {
-        lv_label_set_text_fmt(s_ui.res_meta_lbl, "%s · %d 秒", short_mode, dur_s);
+        lv_label_set_text_fmt(
+            s_ui.res_meta_lbl, i18n_str(I18N_SR_RES_META_FMT), short_mode, dur_s);
     }
 
     bool show_reasons = (snap->result_kind != SHOWROOM_RESULT_PASS) &&
@@ -1438,14 +1505,15 @@ static void apply_result_locked(const struct showroom_snapshot *snap)
     set_pane_visible(s_ui.res_photo_row, show_photos);
 
     uint32_t hash = compute_failed_hash(snap) ^ ((uint32_t)snap->count_pass << 8) ^
-                    (uint32_t)snap->result_kind ^ (show_reasons ? (1U << 31) : 0U);
+                    (uint32_t)snap->result_kind ^ (show_reasons ? (1U << 31) : 0U) ^
+                    ((uint32_t)i18n_get_lang() << 24);
     if (hash != s_last_failed_hash) {
         s_last_failed_hash = hash;
         lv_obj_clean(s_ui.res_failed_list);
         if (show_reasons) {
             for (uint8_t i = 0; i < snap->failed_count; i++) {
                 const struct showroom_failed_item *item = &snap->failed[i];
-                char reason[96];
+                char reason[128];
                 showroom_format_reason(item, reason, sizeof(reason));
                 /* Consecutive steps often fail for one cause: say it once */
                 bool same_cause = i > 0 && strcmp(item[-1].reason, item->reason) == 0 &&
@@ -1458,8 +1526,9 @@ static void apply_result_locked(const struct showroom_snapshot *snap)
                 }
                 lv_obj_t *where = create_wrapped_label(
                     s_ui.res_failed_list, UI_FONT_ZH_BODY, 0xE0E0E0);
+                const char *step_name = i18n_step_label(rmode, item->key, item->label);
                 lv_label_set_text_fmt(
-                    where, "步骤「%s」%s", item->label[0] ? item->label : item->key,
+                    where, i18n_str(I18N_SR_RES_STEP_FMT), step_name,
                     showroom_step_result_text(item->result));
                 lv_obj_set_style_pad_bottom(
                     where, 2, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1467,7 +1536,9 @@ static void apply_result_locked(const struct showroom_snapshot *snap)
             if (snap->count_pass > 0) {
                 lv_obj_t *summary = create_wrapped_label(
                     s_ui.res_failed_list, UI_FONT_ZH_BODY, UI_COLOR_TEXT_MUTED);
-                lv_label_set_text_fmt(summary, "另有 %d 个步骤通过", (int)snap->count_pass);
+                lv_label_set_text_fmt(
+                    summary, i18n_str(I18N_SR_RES_OTHER_PASS_FMT),
+                    (int)snap->count_pass);
             }
         }
     }
@@ -1491,8 +1562,10 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     }
 
     /* Notice bar (cmd timeout / BUSY / ack error) */
-    if (snap->notice_msg[0] != '\0') {
-        lv_label_set_text(s_ui.notice_lbl, snap->notice_msg);
+    char notice[128];
+    showroom_format_notice(snap, notice, sizeof(notice));
+    if (notice[0] != '\0') {
+        lv_label_set_text(s_ui.notice_lbl, notice);
         lv_obj_remove_flag(s_ui.notice_bar, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(s_ui.notice_bar, LV_OBJ_FLAG_HIDDEN);
@@ -1501,14 +1574,14 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     /* Offline overlay */
     set_pane_visible(s_ui.offline_overlay, snap->offline_overlay);
     if (snap->offline_overlay) {
-        const char *title = "控制器离线";
-        const char *msg = "请检查控制器服务是否运行";
+        const char *title = i18n_str(I18N_SR_OFFLINE_RUNNER_TITLE);
+        const char *msg = i18n_str(I18N_SR_OFFLINE_RUNNER_MSG);
         if (!snap->mqtt_connected) {
-            title = "面板未连接";
-            msg = "请检查 Wi-Fi 和 MQTT 设置";
+            title = i18n_str(I18N_SR_OFFLINE_MQTT_TITLE);
+            msg = i18n_str(I18N_SR_OFFLINE_MQTT_MSG);
         } else if (snap->runner_online) {
-            title = "控制器没有响应";
-            msg = "检测中断，请稍候或检查控制器";
+            title = i18n_str(I18N_SR_OFFLINE_STALE_TITLE);
+            msg = i18n_str(I18N_SR_OFFLINE_STALE_MSG);
         }
         lv_label_set_text(s_ui.offline_title_lbl, title);
         lv_label_set_text(s_ui.offline_msg_lbl, msg);
@@ -1565,10 +1638,68 @@ static void apply_snapshot_locked(const struct showroom_snapshot *snap)
     } else if (active == SHOWROOM_STATE_RESULT) {
         apply_result_locked(snap);
     } else if (active == SHOWROOM_STATE_LOCKED) {
-        lv_label_set_text(
-            s_ui.locked_err_lbl,
-            snap->error_msg[0] ? snap->error_msg : "设备连续异常，请联系技术人员");
+        char err_buf[160];
+        i18n_format_locked_error_for(
+            i18n_get_lang(), snap->error_code, snap->error_msg,
+            snap->fail_streak, err_buf, sizeof(err_buf));
+        lv_label_set_text(s_ui.locked_err_lbl, err_buf);
     }
+}
+
+static void refresh_static_texts_locked(void)
+{
+    if (s_ui.root == NULL) {
+        return;
+    }
+    if (s_ui.title_lbl != NULL) {
+        lv_label_set_text(s_ui.title_lbl, i18n_str(I18N_SHOWROOM_TITLE));
+    }
+    if (s_ui.idle_recheck_lbl != NULL) {
+        lv_label_set_text(s_ui.idle_recheck_lbl, i18n_str(I18N_SR_IDLE_RECHECK_BTN));
+    }
+    if (s_ui.preflight_title_lbl != NULL) {
+        lv_label_set_text(s_ui.preflight_title_lbl, i18n_str(I18N_SR_PREFLIGHT_TITLE));
+    }
+    if (s_ui.preflight_sub_lbl != NULL) {
+        lv_label_set_text_fmt(
+            s_ui.preflight_sub_lbl, i18n_str(I18N_SR_PREFLIGHT_SUB), SHOWROOM_LIGHT_DUCK);
+    }
+    if (s_ui.ready_prompt_lbl != NULL) {
+        lv_label_set_text(s_ui.ready_prompt_lbl, i18n_str(I18N_SR_READY_PROMPT));
+    }
+    if (s_ui.aborting_title_lbl != NULL) {
+        lv_label_set_text(s_ui.aborting_title_lbl, i18n_str(I18N_SR_ABORTING_TITLE));
+    }
+    if (s_ui.aborting_sub_lbl != NULL) {
+        lv_label_set_text(s_ui.aborting_sub_lbl, i18n_str(I18N_SR_ABORTING_SUB));
+    }
+    if (s_ui.run_abort_lbl != NULL && s_abort_timer == NULL) {
+        lv_label_set_text(s_ui.run_abort_lbl, i18n_str(I18N_SR_RUN_HOLD_ABORT));
+    }
+    if (s_ui.res_retry_lbl != NULL) {
+        lv_label_set_text(s_ui.res_retry_lbl, i18n_str(I18N_SR_RES_RETRY));
+    }
+    if (s_ui.res_reset_lbl != NULL) {
+        lv_label_set_text(s_ui.res_reset_lbl, i18n_str(I18N_COMMON_BACK));
+    }
+    if (s_ui.locked_title_lbl != NULL) {
+        lv_label_set_text(s_ui.locked_title_lbl, i18n_str(I18N_SR_LOCKED_TITLE));
+    }
+    if (s_ui.locked_hint_lbl != NULL) {
+        lv_label_set_text(s_ui.locked_hint_lbl, i18n_str(I18N_SR_LOCKED_HINT));
+    }
+}
+
+static void refresh_from_store_locked(void)
+{
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
+    }
+    if (showroom_store_get_snapshot(snap)) {
+        apply_snapshot_locked(snap);
+    }
+    showroom_snapshot_free(snap);
 }
 
 static void on_showroom_state_event(
@@ -1579,20 +1710,24 @@ static void on_showroom_state_event(
     if (id != VIEW_EVENT_SHOWROOM_STATE) {
         return;
     }
-
-    struct showroom_snapshot *snap = showroom_snapshot_alloc();
-    if (snap == NULL) {
-        return;
-    }
-    if (!showroom_store_get_snapshot(snap)) {
-        showroom_snapshot_free(snap);
-        return;
-    }
-
     lv_port_sem_take();
-    apply_snapshot_locked(snap);
+    refresh_from_store_locked();
     lv_port_sem_give();
-    showroom_snapshot_free(snap);
+}
+
+static void on_lang_changed_event(
+    void *handler_args, enum view_event_id id, const void *event_data)
+{
+    (void)handler_args;
+    (void)event_data;
+    if (id != VIEW_EVENT_LANG_CHANGED) {
+        return;
+    }
+    lv_port_sem_take();
+    s_last_failed_hash = 0xFFFFFFFFU;
+    refresh_static_texts_locked();
+    refresh_from_store_locked();
+    lv_port_sem_give();
 }
 
 /* A judged photo arrived, was replaced, or the round changed. */
@@ -1632,18 +1767,19 @@ void page_showroom_create(lv_obj_t *tile)
     s_last_failed_hash = 0xFFFFFFFFU;
     s_ui.zoom_slot = -1;
 
-    lv_obj_t *content = page_create_shell(tile, "展厅质检");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_SHOWROOM_TITLE));
     if (content == NULL) {
         return;
     }
 
-    /* Use Chinese font for the header title label (first child of header) */
+    /* Use CJK-capable font for the header title label (first child of header) */
     lv_obj_t *shell = lv_obj_get_parent(content);
     lv_obj_t *header = lv_obj_get_child(shell, 0);
     s_ui.header = header;
     if (header != NULL) {
         lv_obj_t *title_lbl = lv_obj_get_child(header, 0);
         if (title_lbl != NULL) {
+            s_ui.title_lbl = title_lbl;
             lv_obj_set_style_text_font(
                 title_lbl, UI_FONT_ZH_TITLE, LV_PART_MAIN | LV_STATE_DEFAULT);
         }
@@ -1722,5 +1858,7 @@ void page_showroom_subscribe(void)
         VIEW_EVENT_SHOWROOM_STATE, on_showroom_state_event, NULL) ? ESP_OK : ESP_FAIL);
     ESP_ERROR_CHECK(view_event_subscribe(
         VIEW_EVENT_SHOWROOM_PHOTO, on_showroom_photo_event, NULL) ? ESP_OK : ESP_FAIL);
+    ESP_ERROR_CHECK(view_event_subscribe(
+        VIEW_EVENT_LANG_CHANGED, on_lang_changed_event, NULL) ? ESP_OK : ESP_FAIL);
     s_subscribed = true;
 }

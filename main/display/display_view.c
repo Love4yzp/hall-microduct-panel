@@ -10,18 +10,37 @@
 #include "display_model.h"
 #include "display_view.h"
 #include "esp_err.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "view_data.h"
 #include "view_event.h"
 #include <esp_log.h>
 #include "sdkconfig.h"
 
+LV_FONT_DECLARE(ui_font_zh18);
+LV_FONT_DECLARE(ui_font_zh24);
+
 static lv_obj_t* s_display_modal = NULL;
+static lv_obj_t* s_back_lbl = NULL;
+static lv_obj_t* s_title_lbl = NULL;
+static lv_obj_t* s_brightness_lbl = NULL;
+static lv_obj_t* s_sleep_lbl = NULL;
+static lv_obj_t* s_after_lbl = NULL;
+static lv_obj_t* s_min_lbl = NULL;
 static lv_obj_t* s_brightness_cfg = NULL;
 static lv_obj_t* s_sleep_mode_cfg = NULL;
 static lv_obj_t* s_sleep_mode_time_panel = NULL;
 static lv_obj_t* s_sleep_mode_time_cfg = NULL;
 static lv_obj_t* s_display_keyboard = NULL;
+
+static void _refresh_display_texts(void) {
+	if(s_back_lbl) lv_label_set_text(s_back_lbl, i18n_str(I18N_COMMON_BACK));
+	if(s_title_lbl) lv_label_set_text(s_title_lbl, i18n_str(I18N_DISPLAY_TITLE));
+	if(s_brightness_lbl) lv_label_set_text(s_brightness_lbl, i18n_str(I18N_DISPLAY_BRIGHTNESS));
+	if(s_sleep_lbl) lv_label_set_text(s_sleep_lbl, i18n_str(I18N_DISPLAY_SLEEP_MODE));
+	if(s_after_lbl) lv_label_set_text(s_after_lbl, i18n_str(I18N_DISPLAY_AFTER));
+	if(s_min_lbl) lv_label_set_text(s_min_lbl, i18n_str(I18N_DISPLAY_MIN));
+}
 
 static void _apply_display_cfg_to_widgets(const struct view_data_display* cfg);
 static void _ensure_display_modal(void);
@@ -159,7 +178,7 @@ static void _ensure_display_modal(void) {
 								LV_PART_MAIN | LV_STATE_DEFAULT);
 
 	lv_obj_t* back = lv_button_create(header);
-	lv_obj_set_size(back, 100, 50);
+	lv_obj_set_size(back, 108, 50);
 	lv_obj_set_pos(back, 10, 17);
 	lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP,
 							  LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -171,27 +190,40 @@ static void _ensure_display_modal(void) {
 	lv_obj_set_style_radius(back, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
 	lv_obj_set_style_pad_all(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
 	lv_obj_set_style_shadow_width(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_flex_flow(back, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(back, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+						  LV_FLEX_ALIGN_CENTER);
+	lv_obj_set_style_pad_column(back, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
 	lv_obj_add_event_cb(back, _on_display_close, LV_EVENT_CLICKED, NULL);
-	lv_obj_t* back_label = lv_label_create(back);
-	lv_label_set_text(back_label, LV_SYMBOL_LEFT " Back");
-	lv_obj_set_style_text_color(back_label, lv_color_hex(0xe7ecef),
+	lv_obj_t* back_icon = lv_label_create(back);
+	lv_label_set_text(back_icon, LV_SYMBOL_LEFT);
+	lv_obj_set_style_text_color(back_icon, lv_color_hex(0xe7ecef),
 								LV_PART_MAIN | LV_STATE_DEFAULT);
-	lv_obj_center(back_label);
+	s_back_lbl = lv_label_create(back);
+	lv_label_set_text(s_back_lbl, i18n_str(I18N_COMMON_BACK));
+	lv_obj_set_style_text_font(s_back_lbl, &ui_font_zh18,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_style_text_color(s_back_lbl, lv_color_hex(0xe7ecef),
+								LV_PART_MAIN | LV_STATE_DEFAULT);
 
-	lv_obj_t* title = lv_label_create(header);
-	lv_label_set_text(title, "Display");
-	lv_obj_set_style_text_color(title, lv_color_white(),
+	s_title_lbl = lv_label_create(header);
+	lv_label_set_text(s_title_lbl, i18n_str(I18N_DISPLAY_TITLE));
+	lv_obj_set_style_text_font(s_title_lbl, &ui_font_zh24,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_style_text_color(s_title_lbl, lv_color_white(),
 								LV_PART_MAIN | LV_STATE_DEFAULT);
-	lv_obj_set_align(title, LV_ALIGN_BOTTOM_MID);
+	lv_obj_set_align(s_title_lbl, LV_ALIGN_BOTTOM_MID);
 
 	lv_obj_t* brightness_panel = lv_obj_create(s_display_modal);
 	lv_obj_set_size(brightness_panel, 400, 100);
 	lv_obj_set_pos(brightness_panel, 40, 150);
 	lv_obj_remove_flag(brightness_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-	lv_obj_t* brightness_title = lv_label_create(brightness_panel);
-	lv_label_set_text(brightness_title, "Brightness");
-	lv_obj_set_align(brightness_title, LV_ALIGN_TOP_LEFT);
+	s_brightness_lbl = lv_label_create(brightness_panel);
+	lv_label_set_text(s_brightness_lbl, i18n_str(I18N_DISPLAY_BRIGHTNESS));
+	lv_obj_set_style_text_font(s_brightness_lbl, &ui_font_zh18,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_align(s_brightness_lbl, LV_ALIGN_TOP_LEFT);
 
 	s_brightness_cfg = lv_slider_create(brightness_panel);
 	lv_slider_set_range(s_brightness_cfg, 1, 100);
@@ -222,9 +254,11 @@ static void _ensure_display_modal(void) {
 	lv_obj_set_pos(sleep_panel, 40, 270);
 	lv_obj_remove_flag(sleep_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-	lv_obj_t* sleep_title = lv_label_create(sleep_panel);
-	lv_label_set_text(sleep_title, "Sleep Mode");
-	lv_obj_set_align(sleep_title, LV_ALIGN_LEFT_MID);
+	s_sleep_lbl = lv_label_create(sleep_panel);
+	lv_label_set_text(s_sleep_lbl, i18n_str(I18N_DISPLAY_SLEEP_MODE));
+	lv_obj_set_style_text_font(s_sleep_lbl, &ui_font_zh18,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_align(s_sleep_lbl, LV_ALIGN_LEFT_MID);
 
 	s_sleep_mode_cfg = lv_switch_create(sleep_panel);
 	lv_obj_set_size(s_sleep_mode_cfg, 50, 25);
@@ -241,14 +275,16 @@ static void _ensure_display_modal(void) {
 	lv_obj_set_pos(s_sleep_mode_time_panel, 40, 335);
 	lv_obj_remove_flag(s_sleep_mode_time_panel, LV_OBJ_FLAG_SCROLLABLE);
 
-	lv_obj_t* after_label = lv_label_create(s_sleep_mode_time_panel);
-	lv_label_set_text(after_label, "After");
-	lv_obj_set_align(after_label, LV_ALIGN_LEFT_MID);
+	s_after_lbl = lv_label_create(s_sleep_mode_time_panel);
+	lv_label_set_text(s_after_lbl, i18n_str(I18N_DISPLAY_AFTER));
+	lv_obj_set_style_text_font(s_after_lbl, &ui_font_zh18,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_align(s_after_lbl, LV_ALIGN_LEFT_MID);
 
 	s_sleep_mode_time_cfg = lv_textarea_create(s_sleep_mode_time_panel);
 	lv_obj_set_size(s_sleep_mode_time_cfg, 80, 40);
 	lv_obj_set_align(s_sleep_mode_time_cfg, LV_ALIGN_RIGHT_MID);
-	lv_obj_set_x(s_sleep_mode_time_cfg, -50);
+	lv_obj_set_x(s_sleep_mode_time_cfg, -58);
 	lv_textarea_set_accepted_chars(s_sleep_mode_time_cfg, "0123456789");
 	lv_textarea_set_max_length(s_sleep_mode_time_cfg, 4);
 	lv_textarea_set_placeholder_text(s_sleep_mode_time_cfg, "1");
@@ -260,9 +296,11 @@ static void _ensure_display_modal(void) {
 	lv_obj_add_event_cb(s_sleep_mode_time_cfg, _on_keyboard_done,
 						LV_EVENT_DEFOCUSED, NULL);
 
-	lv_obj_t* min_label = lv_label_create(s_sleep_mode_time_panel);
-	lv_label_set_text(min_label, "min");
-	lv_obj_set_align(min_label, LV_ALIGN_RIGHT_MID);
+	s_min_lbl = lv_label_create(s_sleep_mode_time_panel);
+	lv_label_set_text(s_min_lbl, i18n_str(I18N_DISPLAY_MIN));
+	lv_obj_set_style_text_font(s_min_lbl, &ui_font_zh18,
+							   LV_PART_MAIN | LV_STATE_DEFAULT);
+	lv_obj_set_align(s_min_lbl, LV_ALIGN_RIGHT_MID);
 
 	s_display_keyboard = lv_keyboard_create(s_display_modal);
 	lv_keyboard_set_mode(s_display_keyboard, LV_KEYBOARD_MODE_NUMBER);
@@ -320,6 +358,7 @@ static void _show_display_modal(void) {
 		return;
 	}
 
+	_refresh_display_texts();
 	struct view_data_display cfg;
 	_display_cfg_get(&cfg);
 	_apply_display_cfg_to_widgets(&cfg);
@@ -401,6 +440,13 @@ static void _view_event_handler(
 			lv_port_sem_give();
 			break;
 		}
+		case VIEW_EVENT_LANG_CHANGED:
+		{
+			lv_port_sem_take();
+			_refresh_display_texts();
+			lv_port_sem_give();
+			break;
+		}
 		default:
 			break;
 	}
@@ -411,6 +457,8 @@ int indicator_display_view_init(void) {
 		VIEW_EVENT_SCREEN_START, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
 	ESP_ERROR_CHECK(view_event_subscribe(
 		VIEW_EVENT_DISPLAY_CFG, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
+	ESP_ERROR_CHECK(view_event_subscribe(
+		VIEW_EVENT_LANG_CHANGED, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
 
 	return 0;
 }

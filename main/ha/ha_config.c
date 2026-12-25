@@ -5,19 +5,35 @@
 #include "view_data.h"
 #include "view_event.h"
 #include "home_assistant_config.h"
+#include "i18n.h"
 #include "storage_nvs.h"
 #include "lv_port.h"
 #include "indicator_util.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 
+LV_FONT_DECLARE(ui_font_zh18);
+LV_FONT_DECLARE(ui_font_zh24);
+
 #define MAX_BROKER_URL_LEN 128
 
 static const char *TAG = "ha-config";
 
 static lv_obj_t *s_broker_modal = NULL;
+static lv_obj_t *s_broker_back_lbl = NULL;
+static lv_obj_t *s_broker_title_lbl = NULL;
+static lv_obj_t *s_broker_input_title_lbl = NULL;
+static lv_obj_t *s_broker_confirm_lbl = NULL;
 static lv_obj_t *s_broker_ip_textarea = NULL;
 static lv_obj_t *s_broker_keyboard = NULL;
+
+static void _refresh_broker_texts(void)
+{
+    if (s_broker_back_lbl) lv_label_set_text(s_broker_back_lbl, i18n_str(I18N_COMMON_BACK));
+    if (s_broker_title_lbl) lv_label_set_text(s_broker_title_lbl, i18n_str(I18N_MQTT_TITLE));
+    if (s_broker_input_title_lbl) lv_label_set_text(s_broker_input_title_lbl, i18n_str(I18N_MQTT_BROKER_IP));
+    if (s_broker_confirm_lbl) lv_label_set_text(s_broker_confirm_lbl, i18n_str(I18N_COMMON_CONFIRM));
+}
 
 static const char *_get_broker_url(const void *event_data)
 {
@@ -41,13 +57,14 @@ static void btn_event_cb(lv_event_t *e)
     }
 }
 
-static void show_message_box(const char *message, lv_color_t color)
+static void show_message_box(enum i18n_id msg_id, lv_color_t color)
 {
     lv_obj_t *mbox = lv_msgbox_create(NULL);
-    lv_msgbox_add_title(mbox, "Notification");
-    lv_msgbox_add_text(mbox, message);
-    lv_obj_t *ok_btn = lv_msgbox_add_footer_button(mbox, "OK");
+    lv_msgbox_add_title(mbox, i18n_str(I18N_COMMON_NOTIFICATION));
+    lv_msgbox_add_text(mbox, i18n_str(msg_id));
+    lv_obj_t *ok_btn = lv_msgbox_add_footer_button(mbox, i18n_str(I18N_COMMON_OK));
 
+    lv_obj_set_style_text_font(mbox, &ui_font_zh18, LV_PART_MAIN);
     lv_obj_set_style_bg_color(mbox, color, LV_PART_MAIN);
     lv_obj_set_style_text_color(mbox, lv_color_white(), LV_PART_MAIN);
     lv_obj_add_event_cb(ok_btn, btn_event_cb, LV_EVENT_CLICKED, mbox);
@@ -137,7 +154,7 @@ static void _ensure_broker_modal(void)
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *back = lv_button_create(header);
-    lv_obj_set_size(back, 100, 50);
+    lv_obj_set_size(back, 108, 50);
     lv_obj_set_pos(back, 10, 17);
     lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP,
                             LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -149,39 +166,53 @@ static void _ensure_broker_modal(void)
     lv_obj_set_style_radius(back, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_all(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_width(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_flex_flow(back, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(back, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(back, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(back, _on_broker_back, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *back_label = lv_label_create(back);
-    lv_label_set_text(back_label, LV_SYMBOL_LEFT " Back");
-    lv_obj_set_style_text_color(back_label, lv_color_hex(0xe7ecef),
+    lv_obj_t *back_icon = lv_label_create(back);
+    lv_label_set_text(back_icon, LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_color(back_icon, lv_color_hex(0xe7ecef),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_center(back_label);
+    s_broker_back_lbl = lv_label_create(back);
+    lv_label_set_text(s_broker_back_lbl, i18n_str(I18N_COMMON_BACK));
+    lv_obj_set_style_text_font(s_broker_back_lbl, &ui_font_zh18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(s_broker_back_lbl, lv_color_hex(0xe7ecef),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    lv_obj_t *title = lv_label_create(header);
-    lv_label_set_text(title, "MQTT");
-    lv_obj_set_style_text_color(title, lv_color_white(),
+    s_broker_title_lbl = lv_label_create(header);
+    lv_label_set_text(s_broker_title_lbl, i18n_str(I18N_MQTT_TITLE));
+    lv_obj_set_style_text_font(s_broker_title_lbl, &ui_font_zh24,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(s_broker_title_lbl, lv_color_white(),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_align(title, LV_ALIGN_BOTTOM_MID);
+    lv_obj_set_align(s_broker_title_lbl, LV_ALIGN_BOTTOM_MID);
 
     lv_obj_t *container = lv_obj_create(s_broker_modal);
-    lv_obj_set_size(container, 420, 160);
+    lv_obj_set_size(container, 436, 160);
     lv_obj_set_align(container, LV_ALIGN_TOP_MID);
     lv_obj_set_y(container, 120);
+    lv_obj_set_style_pad_hor(container, 16, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_remove_flag(container, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *input_title = lv_label_create(container);
-    lv_label_set_text(input_title, "MQTT Broker IP");
-    lv_obj_set_align(input_title, LV_ALIGN_TOP_MID);
-    lv_obj_set_y(input_title, 10);
+    s_broker_input_title_lbl = lv_label_create(container);
+    lv_label_set_text(s_broker_input_title_lbl, i18n_str(I18N_MQTT_BROKER_IP));
+    lv_obj_set_style_text_font(s_broker_input_title_lbl, &ui_font_zh18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_align(s_broker_input_title_lbl, LV_ALIGN_TOP_MID);
+    lv_obj_set_y(s_broker_input_title_lbl, 10);
 
     lv_obj_t *prefix = lv_label_create(container);
     lv_label_set_text(prefix, "mqtt://");
     lv_obj_set_align(prefix, LV_ALIGN_LEFT_MID);
-    lv_obj_set_x(prefix, 25);
+    lv_obj_set_x(prefix, 0);
 
     s_broker_ip_textarea = lv_textarea_create(container);
-    lv_obj_set_size(s_broker_ip_textarea, 155, LV_SIZE_CONTENT);
-    lv_obj_set_align(s_broker_ip_textarea, LV_ALIGN_CENTER);
-    lv_obj_set_x(s_broker_ip_textarea, -25);
+    lv_obj_set_size(s_broker_ip_textarea, 150, LV_SIZE_CONTENT);
+    lv_obj_set_align(s_broker_ip_textarea, LV_ALIGN_LEFT_MID);
+    lv_obj_set_x(s_broker_ip_textarea, 62);
     lv_textarea_set_accepted_chars(s_broker_ip_textarea, "0123456789.");
     lv_textarea_set_max_length(s_broker_ip_textarea, 20);
     lv_textarea_set_placeholder_text(s_broker_ip_textarea, "192.168.1.10");
@@ -193,18 +224,20 @@ static void _ensure_broker_modal(void)
 
     lv_obj_t *suffix = lv_label_create(container);
     lv_label_set_text(suffix, ":1883");
-    lv_obj_set_align(suffix, LV_ALIGN_CENTER);
-    lv_obj_set_x(suffix, 85);
+    lv_obj_set_align(suffix, LV_ALIGN_LEFT_MID);
+    lv_obj_set_x(suffix, 218);
 
     lv_obj_t *confirm = lv_button_create(container);
-    lv_obj_set_size(confirm, 94, 50);
+    lv_obj_set_size(confirm, 100, 50);
     lv_obj_set_align(confirm, LV_ALIGN_RIGHT_MID);
     lv_obj_set_style_bg_color(confirm, lv_color_hex(0x4AAEE6),
                               LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(confirm, _on_broker_confirm, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *confirm_label = lv_label_create(confirm);
-    lv_label_set_text(confirm_label, "Confirm");
-    lv_obj_center(confirm_label);
+    s_broker_confirm_lbl = lv_label_create(confirm);
+    lv_label_set_text(s_broker_confirm_lbl, i18n_str(I18N_COMMON_CONFIRM));
+    lv_obj_set_style_text_font(s_broker_confirm_lbl, &ui_font_zh18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(s_broker_confirm_lbl);
 
     s_broker_keyboard = lv_keyboard_create(s_broker_modal);
     lv_keyboard_set_mode(s_broker_keyboard, LV_KEYBOARD_MODE_NUMBER);
@@ -237,6 +270,7 @@ static void update_ip_textfield(const char *broker_url)
 static void _show_broker_modal(void)
 {
     _ensure_broker_modal();
+    _refresh_broker_texts();
     const char *broker_url = _get_broker_url(NULL);
     if (broker_url) {
         update_ip_textfield(broker_url);
@@ -251,7 +285,7 @@ static void handle_mqtt_addr_change(const char *new_broker_ip)
 {
     if (!is_valid_ipv4(new_broker_ip)) {
         ESP_LOGE(TAG, "Invalid IPv4 address: %s", new_broker_ip);
-        show_message_box("Invalid IPv4 address", lv_palette_main(LV_PALETTE_RED));
+        show_message_box(I18N_MQTT_ERR_INVALID_IPV4, lv_palette_main(LV_PALETTE_RED));
         return;
     }
 
@@ -263,19 +297,19 @@ static void handle_mqtt_addr_change(const char *new_broker_ip)
 
     if (strlcpy(ha_cfg.broker_url, broker_url, sizeof(ha_cfg.broker_url)) >= sizeof(ha_cfg.broker_url)) {
         ESP_LOGE(TAG, "Broker URL too long");
-        show_message_box("Broker URL too long", lv_palette_main(LV_PALETTE_RED));
+        show_message_box(I18N_MQTT_ERR_URL_TOO_LONG, lv_palette_main(LV_PALETTE_RED));
         return;
     }
 
     if (ha_cfg_set(&ha_cfg) != ESP_OK) {
         ESP_LOGE(TAG, "Failed to save broker IP");
-        show_message_box("Failed to save broker IP", lv_palette_main(LV_PALETTE_RED));
+        show_message_box(I18N_MQTT_ERR_SAVE_FAILED, lv_palette_main(LV_PALETTE_RED));
         return;
     }
 
     ESP_LOGI(TAG, "Valid broker URL saved: %s", ha_cfg.broker_url);
     esp_event_post_to(ha_cfg_event_handle, HA_CFG_EVENT_BASE, HA_CFG_BROKER_CHANGED, ha_cfg.broker_url, sizeof(ha_cfg.broker_url), portMAX_DELAY);
-    show_message_box("Broker IP updated successfully", lv_palette_main(LV_PALETTE_GREEN));
+    show_message_box(I18N_MQTT_OK_SAVED, lv_palette_main(LV_PALETTE_GREEN));
 }
 
 static void view_event_handler(
@@ -308,6 +342,10 @@ static void view_event_handler(
             } else {
                 ESP_LOGE(TAG, "Failed to get broker URL for display");
             }
+            break;
+        }
+        case VIEW_EVENT_LANG_CHANGED: {
+            _refresh_broker_texts();
             break;
         }
         default:
@@ -415,4 +453,6 @@ void ha_config_view_init(void)
         VIEW_EVENT_MQTT_ADDR_CHANGED, view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
     ESP_ERROR_CHECK(view_event_subscribe(
         VIEW_EVENT_HA_ADDR_DISPLAY, view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
+    ESP_ERROR_CHECK(view_event_subscribe(
+        VIEW_EVENT_LANG_CHANGED, view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
 }

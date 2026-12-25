@@ -1,12 +1,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "wifi_connect_screen.h"
+#include "i18n.h"
 #include "view_data.h"
 #include "view_event.h"
 #include "esp_log.h"
 
 /* Re-declare only what this component needs from the asset set. */
-LV_FONT_DECLARE(ui_font_font0);
+LV_FONT_DECLARE(ui_font_zh18);
+LV_FONT_DECLARE(ui_font_zh24);
 
 static const char *TAG = "wifi-connect-screen";
 
@@ -15,6 +17,10 @@ struct wifi_connect_screen {
     lv_obj_t *kb;
     lv_obj_t *password_input;
     lv_obj_t *join_btn;
+    lv_obj_t *cancel_lbl;
+    lv_obj_t *join_lbl;
+    lv_obj_t *pw_lbl;
+    lv_obj_t *delete_lbl;
     char       ssid[33];
     bool       password_ready;
     wifi_connect_dismiss_cb_t on_dismiss;
@@ -149,30 +155,36 @@ wifi_connect_screen_t *wifi_connect_screen_show(const char *ssid, bool have_pass
     lv_obj_set_style_bg_color(cancel_btn, lv_color_hex(0x292831), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(cancel_btn, _on_cancel, LV_EVENT_CLICKED, s);
     lv_obj_t *cancel_label = lv_label_create(cancel_btn);
-    lv_label_set_text(cancel_label, "Cancel");
-    lv_obj_set_style_text_font(cancel_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    s->cancel_lbl = cancel_label;
+    lv_label_set_text(cancel_label, i18n_str(I18N_COMMON_CANCEL));
+    lv_obj_set_style_text_font(cancel_label, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(cancel_label);
 
     /* Join button */
     s->join_btn = lv_button_create(s->container);
-    lv_obj_set_size(s->join_btn, 70, 50);
+    lv_obj_set_size(s->join_btn, 88, 50);
     lv_obj_set_align(s->join_btn, LV_ALIGN_TOP_RIGHT);
     lv_obj_set_style_bg_color(s->join_btn, lv_color_hex(0x292831), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(s->join_btn, _on_join, LV_EVENT_CLICKED, s);
     lv_obj_t *join_label = lv_label_create(s->join_btn);
-    lv_label_set_text(join_label, "Join");
-    lv_obj_set_style_text_font(join_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    s->join_lbl = join_label;
+    lv_label_set_text(join_label, i18n_str(I18N_WIFI_JOIN));
+    lv_obj_set_style_text_font(join_label, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(join_label);
 
     /* SSID label */
     lv_obj_t *ssid_label = lv_label_create(s->container);
     lv_label_set_text(ssid_label, ssid);
     lv_obj_set_align(ssid_label, LV_ALIGN_TOP_MID);
-    lv_obj_set_y(ssid_label, 50);
-    lv_obj_set_style_text_font(ssid_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_y(ssid_label, 56);
+    lv_obj_set_style_text_font(ssid_label, &ui_font_zh24, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     if(have_password) {
         /* Password label */
         lv_obj_t *pw_label = lv_label_create(s->container);
-        lv_label_set_text(pw_label, "Input password");
+        s->pw_lbl = pw_label;
+        lv_label_set_text(pw_label, i18n_str(I18N_WIFI_INPUT_PASSWORD));
+        lv_obj_set_style_text_font(pw_label, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_set_align(pw_label, LV_ALIGN_TOP_MID);
         lv_obj_set_pos(pw_label, -80, 100);
 
@@ -225,10 +237,12 @@ wifi_connect_screen_t *wifi_details_screen_show(const char *ssid) {
     lv_obj_set_style_bg_color(cancel_btn, lv_color_hex(0x292831), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(cancel_btn, _on_cancel, LV_EVENT_CLICKED, s);
     lv_obj_t *cancel_label = lv_label_create(cancel_btn);
-    lv_label_set_text(cancel_label, "Cancel");
-    lv_obj_set_style_text_font(cancel_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    s->cancel_lbl = cancel_label;
+    lv_label_set_text(cancel_label, i18n_str(I18N_COMMON_CANCEL));
+    lv_obj_set_style_text_font(cancel_label, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(cancel_label, lv_color_hex(0x529d53),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(cancel_label);
 
     /* Delete */
     lv_obj_t *delete_btn = lv_button_create(s->container);
@@ -237,17 +251,19 @@ wifi_connect_screen_t *wifi_details_screen_show(const char *ssid) {
     lv_obj_set_style_bg_color(delete_btn, lv_color_hex(0x292831), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(delete_btn, _on_delete, LV_EVENT_CLICKED, s);
     lv_obj_t *delete_label = lv_label_create(delete_btn);
-    lv_label_set_text(delete_label, "Delete");
-    lv_obj_set_style_text_font(delete_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    s->delete_lbl = delete_label;
+    lv_label_set_text(delete_label, i18n_str(I18N_COMMON_DELETE));
+    lv_obj_set_style_text_font(delete_label, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_text_color(delete_label, lv_color_hex(0xff0000),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(delete_label);
 
     /* SSID label */
     lv_obj_t *ssid_label = lv_label_create(s->container);
     lv_label_set_text(ssid_label, ssid);
     lv_obj_set_align(ssid_label, LV_ALIGN_CENTER);
     lv_obj_set_y(ssid_label, -20);
-    lv_obj_set_style_text_font(ssid_label, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(ssid_label, &ui_font_zh24, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     ESP_LOGI(TAG, "details dialog open: %s", ssid);
     return s;
@@ -259,6 +275,14 @@ void wifi_connect_screen_set_dismiss_cb(wifi_connect_screen_t *s,
     if(!s) return;
     s->on_dismiss = on_dismiss;
     s->dismiss_user_data = user_data;
+}
+
+void wifi_connect_screen_refresh_lang(wifi_connect_screen_t *s) {
+    if(!s) return;
+    if(s->cancel_lbl) lv_label_set_text(s->cancel_lbl, i18n_str(I18N_COMMON_CANCEL));
+    if(s->join_lbl) lv_label_set_text(s->join_lbl, i18n_str(I18N_WIFI_JOIN));
+    if(s->pw_lbl) lv_label_set_text(s->pw_lbl, i18n_str(I18N_WIFI_INPUT_PASSWORD));
+    if(s->delete_lbl) lv_label_set_text(s->delete_lbl, i18n_str(I18N_COMMON_DELETE));
 }
 
 void wifi_connect_screen_dismiss(wifi_connect_screen_t *s) {

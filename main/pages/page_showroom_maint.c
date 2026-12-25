@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "page_showroom_text.h"
 #include "page_style.h"
@@ -20,16 +21,22 @@ static const char *TAG = "page_showroom_maint";
 
 typedef struct {
     lv_obj_t *root;
+    lv_obj_t *title_lbl;
     lv_obj_t *status_dot;
     lv_obj_t *status_lbl;
     lv_obj_t *notice_lbl;
     lv_obj_t *preflight_btn;
+    lv_obj_t *preflight_lbl;
     lv_obj_t *lamp_off_btn;
+    lv_obj_t *lamp_off_lbl;
     lv_obj_t *unlock_btn;
+    lv_obj_t *unlock_lbl;
     lv_obj_t *dev_rows[SHOWROOM_DEVICE_MAX];
     lv_obj_t *dev_names[SHOWROOM_DEVICE_MAX];
     lv_obj_t *dev_msgs[SHOWROOM_DEVICE_MAX];
+    lv_obj_t *url_title_lbl;
     lv_obj_t *url_lbl;
+    lv_obj_t *url_hint_lbl;
     lv_obj_t *qr_obj;
 } maint_ui_t;
 
@@ -75,7 +82,8 @@ static void on_root_delete(lv_event_t *e)
 }
 
 static lv_obj_t *create_maint_btn(
-    lv_obj_t *parent, const char *text, uint32_t bg_hex, lv_event_cb_t cb)
+    lv_obj_t *parent, const char *text, uint32_t bg_hex, lv_event_cb_t cb,
+    lv_obj_t **out_lbl)
 {
     lv_obj_t *btn = lv_button_create(parent);
     lv_obj_remove_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
@@ -91,8 +99,36 @@ static lv_obj_t *create_maint_btn(
     lv_obj_t *lbl = page_create_label(
         btn, text, UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
     lv_obj_center(lbl);
+    if (out_lbl != NULL) {
+        *out_lbl = lbl;
+    }
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
     return btn;
+}
+
+static void refresh_static_texts_locked(void)
+{
+    if (s_ui.root == NULL) {
+        return;
+    }
+    if (s_ui.title_lbl != NULL) {
+        lv_label_set_text(s_ui.title_lbl, i18n_str(I18N_MAINT_TITLE));
+    }
+    if (s_ui.preflight_lbl != NULL) {
+        lv_label_set_text(s_ui.preflight_lbl, i18n_str(I18N_MAINT_BTN_RECHECK));
+    }
+    if (s_ui.lamp_off_lbl != NULL) {
+        lv_label_set_text(s_ui.lamp_off_lbl, i18n_str(I18N_MAINT_BTN_LAMP_OFF));
+    }
+    if (s_ui.unlock_lbl != NULL) {
+        lv_label_set_text(s_ui.unlock_lbl, i18n_str(I18N_MAINT_BTN_UNLOCK));
+    }
+    if (s_ui.url_title_lbl != NULL) {
+        lv_label_set_text(s_ui.url_title_lbl, i18n_str(I18N_MAINT_URL_TITLE));
+    }
+    if (s_ui.url_hint_lbl != NULL) {
+        lv_label_set_text(s_ui.url_hint_lbl, i18n_str(I18N_MAINT_URL_HINT));
+    }
 }
 
 static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
@@ -107,15 +143,18 @@ static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
         LV_PART_MAIN | LV_STATE_DEFAULT);
     if (linked) {
         lv_label_set_text_fmt(
-            s_ui.status_lbl, "控制器在线 · %s",
+            s_ui.status_lbl, i18n_str(I18N_MAINT_RUNNER_ONLINE_FMT),
             showroom_state_text(snap->has_state ? snap->state : SHOWROOM_STATE_UNKNOWN));
     } else {
         lv_label_set_text(
             s_ui.status_lbl,
-            !snap->mqtt_connected ? "面板未连接 MQTT"
-                : snap->runner_online ? "控制器没有响应" : "控制器离线");
+            !snap->mqtt_connected ? i18n_str(I18N_MAINT_MQTT_OFFLINE)
+                : snap->runner_online ? i18n_str(I18N_MAINT_RUNNER_NO_REPLY)
+                : i18n_str(I18N_MAINT_RUNNER_OFFLINE));
     }
-    lv_label_set_text(s_ui.notice_lbl, snap->notice_msg);
+    char notice[128];
+    showroom_format_notice(snap, notice, sizeof(notice));
+    lv_label_set_text(s_ui.notice_lbl, notice);
 
     /* Offer only what the runner accepts in this state (PROTOCOL.md section 4). */
     enum showroom_state_kind st = snap->state;
@@ -139,10 +178,12 @@ static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
         lv_obj_remove_flag(s_ui.dev_rows[i], LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(s_ui.dev_names[i], devices[i].name);
         char msg[96];
-        int n = snprintf(msg, sizeof(msg), "%s%s%s", item->ok ? "正常" : "异常",
+        int n = snprintf(msg, sizeof(msg), "%s%s%s",
+                         item->ok ? i18n_str(I18N_SR_DEV_OK) : i18n_str(I18N_SR_DEV_ERR),
                          item->msg[0] ? " · " : "", item->msg);
         /* battery_v is read from the light-zone duck, not from state.duck */
-        if (item == &snap->pf_duck && item->ok && snap->has_battery_v) {
+        if (item == &snap->pf_duck && item->ok && snap->has_battery_v &&
+            n >= 0 && (size_t)n < sizeof(msg)) {
             snprintf(msg + n, sizeof(msg) - (size_t)n, " · %.2fV", (double)snap->battery_v);
         }
         lv_label_set_text(s_ui.dev_msgs[i], msg);
@@ -151,7 +192,7 @@ static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
             LV_PART_MAIN | LV_STATE_DEFAULT);
     }
 
-    const char *url = snap->dashboard_url[0] ? snap->dashboard_url : "未配置大屏地址";
+    const char *url = snap->dashboard_url[0] ? snap->dashboard_url : i18n_str(I18N_MAINT_URL_EMPTY);
     lv_label_set_text(s_ui.url_lbl, url);
 
 #if LV_USE_QRCODE
@@ -166,6 +207,18 @@ static void apply_maint_snapshot_locked(const struct showroom_snapshot *snap)
 #endif
 }
 
+static void refresh_from_store_locked(void)
+{
+    struct showroom_snapshot *snap = showroom_snapshot_alloc();
+    if (snap == NULL) {
+        return;
+    }
+    if (showroom_store_get_snapshot(snap)) {
+        apply_maint_snapshot_locked(snap);
+    }
+    showroom_snapshot_free(snap);
+}
+
 static void on_showroom_state_event(
     void *handler_args, enum view_event_id id, const void *event_data)
 {
@@ -174,20 +227,23 @@ static void on_showroom_state_event(
     if (id != VIEW_EVENT_SHOWROOM_STATE) {
         return;
     }
-
-    struct showroom_snapshot *snap = showroom_snapshot_alloc();
-    if (snap == NULL) {
-        return;
-    }
-    if (!showroom_store_get_snapshot(snap)) {
-        showroom_snapshot_free(snap);
-        return;
-    }
-
     lv_port_sem_take();
-    apply_maint_snapshot_locked(snap);
+    refresh_from_store_locked();
     lv_port_sem_give();
-    showroom_snapshot_free(snap);
+}
+
+static void on_lang_changed_event(
+    void *handler_args, enum view_event_id id, const void *event_data)
+{
+    (void)handler_args;
+    (void)event_data;
+    if (id != VIEW_EVENT_LANG_CHANGED) {
+        return;
+    }
+    lv_port_sem_take();
+    refresh_static_texts_locked();
+    refresh_from_store_locked();
+    lv_port_sem_give();
 }
 
 void page_showroom_maint_create(lv_obj_t *tile)
@@ -200,7 +256,7 @@ void page_showroom_maint_create(lv_obj_t *tile)
     memset(&s_ui, 0, sizeof(s_ui));
     s_last_qr_url[0] = '\0';
 
-    lv_obj_t *content = page_create_shell(tile, "系统维护");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_MAINT_TITLE));
     if (content == NULL) {
         return;
     }
@@ -210,6 +266,7 @@ void page_showroom_maint_create(lv_obj_t *tile)
     if (header != NULL) {
         lv_obj_t *title_lbl = lv_obj_get_child(header, 0);
         if (title_lbl != NULL) {
+            s_ui.title_lbl = title_lbl;
             lv_obj_set_style_text_font(
                 title_lbl, UI_FONT_ZH_TITLE, LV_PART_MAIN | LV_STATE_DEFAULT);
         }
@@ -257,9 +314,15 @@ void page_showroom_maint_create(lv_obj_t *tile)
     lv_obj_set_style_pad_column(btn_row, 8, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_size(btn_row, lv_pct(100), 56);
     lv_obj_set_flex_flow(btn_row, LV_FLEX_FLOW_ROW);
-    s_ui.preflight_btn = create_maint_btn(btn_row, "重新自检", 0x1976D2, on_preflight_clicked);
-    s_ui.lamp_off_btn = create_maint_btn(btn_row, "鸭子熄灯", 0x455A64, on_duck_reset_clicked);
-    s_ui.unlock_btn = create_maint_btn(btn_row, "解除锁定", 0xB45309, on_unlock_clicked);
+    s_ui.preflight_btn = create_maint_btn(
+        btn_row, i18n_str(I18N_MAINT_BTN_RECHECK), 0x1976D2,
+        on_preflight_clicked, &s_ui.preflight_lbl);
+    s_ui.lamp_off_btn = create_maint_btn(
+        btn_row, i18n_str(I18N_MAINT_BTN_LAMP_OFF), 0x455A64,
+        on_duck_reset_clicked, &s_ui.lamp_off_lbl);
+    s_ui.unlock_btn = create_maint_btn(
+        btn_row, i18n_str(I18N_MAINT_BTN_UNLOCK), 0xB45309,
+        on_unlock_clicked, &s_ui.unlock_lbl);
 
     lv_obj_t *dev_card = page_create_card(content, false);
     lv_obj_set_width(dev_card, lv_pct(100));
@@ -318,23 +381,19 @@ void page_showroom_maint_create(lv_obj_t *tile)
     lv_obj_set_flex_flow(url_col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(url_col, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    (void)page_create_label(
-        url_col, "大屏地址", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    s_ui.url_title_lbl = page_create_label(
+        url_col, i18n_str(I18N_MAINT_URL_TITLE), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_PRIMARY));
     s_ui.url_lbl = page_create_label(
-        url_col, "未配置大屏地址", UI_FONT_ZH_BODY, lv_color_hex(0x81D4FA));
+        url_col, i18n_str(I18N_MAINT_URL_EMPTY), UI_FONT_ZH_BODY,
+        lv_color_hex(0x81D4FA));
     lv_obj_set_width(s_ui.url_lbl, lv_pct(100));
     lv_label_set_long_mode(s_ui.url_lbl, LV_LABEL_LONG_WRAP);
-    (void)page_create_label(
-        url_col, "扫码查看详情", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+    s_ui.url_hint_lbl = page_create_label(
+        url_col, i18n_str(I18N_MAINT_URL_HINT), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_MUTED));
 
-    struct showroom_snapshot *snap = showroom_snapshot_alloc();
-    if (snap == NULL) {
-        return;
-    }
-    if (showroom_store_get_snapshot(snap)) {
-        apply_maint_snapshot_locked(snap);
-    }
-    showroom_snapshot_free(snap);
+    refresh_from_store_locked();
 }
 
 void page_showroom_maint_subscribe(void)
@@ -344,5 +403,7 @@ void page_showroom_maint_subscribe(void)
     }
     ESP_ERROR_CHECK(view_event_subscribe(
         VIEW_EVENT_SHOWROOM_STATE, on_showroom_state_event, NULL) ? ESP_OK : ESP_FAIL);
+    ESP_ERROR_CHECK(view_event_subscribe(
+        VIEW_EVENT_LANG_CHANGED, on_lang_changed_event, NULL) ? ESP_OK : ESP_FAIL);
     s_subscribed = true;
 }

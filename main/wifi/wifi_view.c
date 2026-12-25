@@ -1,6 +1,7 @@
 #include "wifi_view.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "i18n.h"
 #include "wifi_list_screen.h"
 #include "wifi_connect_screen.h"
 #include "wifi_scan_ui_state.h"
@@ -12,6 +13,9 @@
 #include "sdkconfig.h"
 
 #include <inttypes.h>
+
+LV_FONT_DECLARE(ui_font_zh18);
+LV_FONT_DECLARE(ui_font_zh24);
 
 LV_IMAGE_DECLARE(ui_img_wifi_1_png);
 LV_IMAGE_DECLARE(ui_img_wifi_2_png);
@@ -28,8 +32,22 @@ static wifi_list_screen_t    *s_list_screen    = NULL;
  * and let the callback clear it. The `!= NULL` guards rely on this. */
 static wifi_connect_screen_t *s_connect_screen = NULL;
 static lv_obj_t              *s_wifi_modal     = NULL;
+static lv_obj_t              *s_wifi_back_lbl  = NULL;
+static lv_obj_t              *s_wifi_title_lbl = NULL;
 static lv_obj_t              *s_wifi_spinner   = NULL;
 static lv_obj_t              *s_wifi_icon      = NULL;
+
+static void _refresh_wifi_texts(void) {
+    if(s_wifi_back_lbl) {
+        lv_label_set_text(s_wifi_back_lbl, i18n_str(I18N_COMMON_BACK));
+    }
+    if(s_wifi_title_lbl) {
+        lv_label_set_text(s_wifi_title_lbl, i18n_str(I18N_WIFI_TITLE));
+    }
+    if(s_connect_screen) {
+        wifi_connect_screen_refresh_lang(s_connect_screen);
+    }
+}
 
 static void _on_connected_tap(lv_event_t *e);
 static void _on_unconnected_tap(lv_event_t *e);
@@ -134,7 +152,7 @@ static void _ensure_wifi_modal(void) {
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_t *back = lv_button_create(header);
-    lv_obj_set_size(back, 100, 50);
+    lv_obj_set_size(back, 108, 50);
     lv_obj_set_pos(back, 10, 17);
     lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP,
                             LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -146,18 +164,29 @@ static void _ensure_wifi_modal(void) {
     lv_obj_set_style_radius(back, 10, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_pad_all(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_shadow_width(back, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_flex_flow(back, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(back, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(back, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_add_event_cb(back, _on_wifi_modal_back, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *back_label = lv_label_create(back);
-    lv_label_set_text(back_label, LV_SYMBOL_LEFT " Back");
-    lv_obj_set_style_text_color(back_label, lv_color_hex(0xe7ecef),
+    lv_obj_t *back_icon = lv_label_create(back);
+    lv_label_set_text(back_icon, LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_color(back_icon, lv_color_hex(0xe7ecef),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_center(back_label);
+    s_wifi_back_lbl = lv_label_create(back);
+    lv_label_set_text(s_wifi_back_lbl, i18n_str(I18N_COMMON_BACK));
+    lv_obj_set_style_text_font(s_wifi_back_lbl, &ui_font_zh18,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(s_wifi_back_lbl, lv_color_hex(0xe7ecef),
+                                LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    lv_obj_t *title = lv_label_create(header);
-    lv_label_set_text(title, "Wi-Fi");
-    lv_obj_set_style_text_color(title, lv_color_white(),
+    s_wifi_title_lbl = lv_label_create(header);
+    lv_label_set_text(s_wifi_title_lbl, i18n_str(I18N_WIFI_TITLE));
+    lv_obj_set_style_text_font(s_wifi_title_lbl, &ui_font_zh24,
+                               LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_color(s_wifi_title_lbl, lv_color_white(),
                                 LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_align(title, LV_ALIGN_BOTTOM_MID);
+    lv_obj_set_align(s_wifi_title_lbl, LV_ALIGN_BOTTOM_MID);
 
     s_wifi_spinner = lv_spinner_create(s_wifi_modal);
     lv_spinner_set_anim_params(s_wifi_spinner, 1000, 90);
@@ -198,6 +227,7 @@ static void _show_wifi_modal(void) {
     _ensure_wifi_modal();
     if(!s_wifi_modal) return;
 
+    _refresh_wifi_texts();
     lv_obj_remove_flag(s_wifi_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_wifi_modal);
     (void)_request_wifi_scan();
@@ -280,7 +310,11 @@ static void _show_connect_result(struct view_data_wifi_connet_ret_msg *p_msg) {
     lv_obj_set_style_bg_color(s_result_toast, lv_palette_main(LV_PALETTE_GREY), 0);
 
     lv_obj_t *msg = lv_label_create(s_result_toast);
-    lv_label_set_text(msg, p_msg->msg);
+    const char *text = (p_msg->ret == 0)
+        ? i18n_str(I18N_WIFI_CONNECT_OK)
+        : i18n_str(I18N_WIFI_CONNECT_FAIL);
+    lv_label_set_text(msg, text);
+    lv_obj_set_style_text_font(msg, &ui_font_zh18, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_align(msg, LV_ALIGN_CENTER);
 
     lv_timer_t *timer = lv_timer_create(_toast_close_cb, 1500, NULL);
@@ -414,6 +448,11 @@ static void _view_event_handler(
             (void)_request_wifi_scan();
             lv_port_sem_give();
             break;
+        case VIEW_EVENT_LANG_CHANGED:
+            lv_port_sem_take();
+            _refresh_wifi_texts();
+            lv_port_sem_give();
+            break;
         default:
             break;
     }
@@ -442,6 +481,8 @@ int indicator_wifi_view_init(void) {
         VIEW_EVENT_WIFI_CONNECT, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
     ESP_ERROR_CHECK(view_event_subscribe(
         VIEW_EVENT_WIFI_CFG_DELETE, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
+    ESP_ERROR_CHECK(view_event_subscribe(
+        VIEW_EVENT_LANG_CHANGED, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
 
     return 0;
 }
