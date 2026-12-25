@@ -111,25 +111,13 @@ mirror confirmed entries in
 
 ### Key behavior
 
-- **Judged photos on the result screen:** Light runs display `qa_lamp_on` and
-  `qa_lamp_off` frames with the yellow lamp ring and cyan head ROI box drawn in
-  decoded RGB565. Motion runs display `visitor_stand` and `visitor_sit` skeleton
-  frames from Camera B. Thumbnails use a focus-centered horizontal crop; tapping
-  enlarges the full frame.
-- **No stale photo substitution:** Starting a new run clears stored photos.
-  Missing or dropped photos are explicitly labeled as not received rather than
-  falling back to an older round.
-- **Readable at a distance:** Uses a 32 px CJK subset font
-  (`main/assets/ui_font_zh32.c`) and a large layout for the running and result screens
-  so prompts and photos are easier to read from across a booth.
-- **Weak Wi-Fi & MQTT resilience:** All-channel scan selects the strongest AP
-  by signal (migrating previously saved configs too), reports real RSSI,
-  disables Wi-Fi modem sleep (`WIFI_PS_NONE`), raises the MQTT poll read timeout
-  to 5 s (`CONFIG_MQTT_POLL_READ_TIMEOUT_MS=5000`), shortens MQTT reconnect
-  backoff to 1 s, notifies the showroom model on deliberate MQTT stop, and
-  retries dropped state/photo refresh notifications from the periodic tick.
-- **JPEG decoding:** Enabled `CONFIG_LV_USE_TJPGD=y` so LVGL's bundled TJpgDec
-  decodes baseline JPEG payloads received on `$P/photo`.
+- **Judged photos:** The result screen shows the frames the verdict was based
+  on: lamp on / lamp off with the lamp and head marked, or the standing and
+  sitting skeletons. Tap a photo to enlarge it.
+- **Current round only:** Starting a run clears the previous photos. A photo
+  that does not arrive is labeled as missing.
+- **Weak Wi-Fi tolerance:** The panel joins the strongest access point, keeps
+  Wi-Fi power saving off, and reconnects to MQTT within about a second.
 
 ### Showroom MQTT topics
 
@@ -147,15 +135,6 @@ Configure the broker IP from the touchscreen Settings modal (builds plaintext
 (required for `mqtts://` TLS).
 
 ## Quick start
-
-### Releases status
-
-**Build from source.** There are currently **0 published GitHub Releases**.
-Annotated SemVer tags up to `v0.3.0` exist on the repository, created by the
-CI `auto-tag` job, but tags pushed with the workflow's `GITHUB_TOKEN` do not
-trigger the tag-based `release` workflow automatically—so no downloadable
-`*-click-deploy.zip` bundle exists yet. See [CI/CD](#cicd) and
-[`docs/ci-cd.md`](docs/ci-cd.md).
 
 ### Build and flash from source
 
@@ -182,9 +161,6 @@ ESP32-S3 before passing `-p`:
 ```bash
 ./dev flash -p /dev/ttyUSB0
 ```
-
-On the unit tested in the [2026-10-28 smoke record](docs/stability/hardware-smoke-checklist.md),
-`/dev/ttyUSB0` was the ESP32-S3 (CH340) and `/dev/ttyACM0` was the RP2040.
 
 #### RP2040 coprocessor (only when sensor/UART code changes)
 
@@ -260,7 +236,7 @@ on Arch/macOS). If `managed_components/lvgl__lvgl` is absent, pass
 | --- | --- |
 | `main/showroom/` | MQTT showroom protocol parser/tracker, photo store/JPEG decode, station mapping |
 | `main/wled/` | WLED MQTT presets, payload builder, throttle, and UI-free model |
-| `main/pages/` | Active business tiles (`page_showroom*.c`, `page_wled.c`) plus unregistered legacy HA samples (`page_sensor_data.c`, `page_ha_ctrl.c`, `page_ha_mix.c`) |
+| `main/pages/` | Active business tiles (`page_showroom*.c`, `page_wled.c`) plus optional Home Assistant pages (`page_sensor_data.c`, `page_ha_ctrl.c`, `page_ha_mix.c`) |
 | `main/ha/` | Entity Registry/Core, Native API (Noise/mDNS), HA MQTT adapter, and broker modal |
 | `main/mqtt/`, `main/wifi/`, `main/cmd/` | Shared MQTT lifecycle, Wi-Fi state/scanning, and serial console commands |
 | `main/nav/`, `main/settings/`, `main/display/` | Dynamic `lv_tileview` host, per-tile Settings gear/modal, backlight/sleep |
@@ -278,13 +254,14 @@ required jobs on pull requests and pushes to `main`:
 2. `ESP32-S3 firmware` (clean `./dev build` in ESP-IDF v5.5.6 container)
 3. `RP2040 firmware` (`./dev rp2040 build` with PlatformIO 6.2.0)
 
-After a push to `main` passes all three jobs, `auto-tag` calculates and pushes
-the next `vX.Y.Z` annotated tag via `scripts/next_version.py`. Because tags
-pushed with `GITHUB_TOKEN` do not trigger a new workflow run on GitHub Actions,
-the tag-only `release` job does not start automatically; to publish a release
-for an existing tag, dispatch the workflow manually from that tag
-(`gh workflow run firmware.yml --ref vX.Y.Z`). See
-[`docs/ci-cd.md`](docs/ci-cd.md) for the full pipeline documentation.
+After a push to `main` passes all three jobs, `auto-tag` creates the next
+`vX.Y.Z` tag. Publishing a GitHub Release is a manual step:
+
+```bash
+gh workflow run firmware.yml --ref vX.Y.Z
+```
+
+See [`docs/ci-cd.md`](docs/ci-cd.md) for the full pipeline.
 
 ## Serial commands
 
@@ -329,17 +306,10 @@ run `idf.py erase-flash`.
 
 ## Home Assistant: Native API and MQTT
 
-Home Assistant support remains **active in the firmware** as a secondary
-capability alongside the showroom panel:
-
-- `entity_core_init()`, `indicator_ha_model_init()`, and `native_api_init()`
-  still run at boot in [`main/indicator_model.c`](main/indicator_model.c).
-- The broker configuration modal (`ha_config_view_init()`) and control binding
-  engine (`ha_control_binding_init()`) still initialize in
-  [`main/indicator_view.c`](main/indicator_view.c).
-- The legacy Home Assistant tile pages (`page_sensor_data.c`,
-  `page_ha_ctrl.c`, `page_ha_mix.c`) remain in `main/pages/` for reuse, but are
-  **not registered** in `k_default_pages[]`.
+The firmware also works as a Home Assistant device, over the ESPHome Native API
+or MQTT, alongside the showroom pages. Its touchscreen pages
+(`page_sensor_data.c`, `page_ha_ctrl.c`, `page_ha_mix.c`) are not shown by
+default; register them in [`main/pages/pages.c`](main/pages/pages.c) to use them.
 
 All 12 entities share one RAM-only authoritative state core: 4 sensors
 (`Temp`, `Humidity`, `tVOC`, `CO2`), 6 switches (`Switch1`–`Switch4`,
@@ -391,27 +361,19 @@ See [`examples/homeassistant/mqtt-entities.yaml`](examples/homeassistant/mqtt-en
 [`examples/homeassistant/dashboard.yaml`](examples/homeassistant/dashboard.yaml),
 and [`main/ha/README.md`](main/ha/README.md) for details.
 
-### Native/HA validation scope
+### Native API client test
 
-- **2026-11-03 (pre-showroom HA baseline):** Real **Home Assistant Container
-  2026.9.1** (`aioesphomeapi` 46.2.0) manual-IP onboarding exposed all 12
-  entities and passed switch/number control; separate `aioesphomeapi` 46.6.0
-  client tests passed plaintext and Noise PSK checks. Home Assistant's
-  automatic-discovery UI and real-HA PSK onboarding were not verified. See the
-  [2026-11-03 acceptance record](docs/stability/hardware-smoke-checklist.md#current-nativeha-acceptance-result-2026-11-03).
-- **Host-side client check:** Install
-  `scripts/requirements-native-api-integration.txt` in an isolated environment,
-  then run:
+Install `scripts/requirements-native-api-integration.txt` in an isolated
+environment, then run:
 
-  ```bash
-  python3 scripts/test_native_api_integration.py --host <device-ip>
-  python3 scripts/test_native_api_integration.py --host <device-ip> \
-    --psk <base64-psk> --negative-tests
-  ```
+```bash
+python3 scripts/test_native_api_integration.py --host <device-ip>
+python3 scripts/test_native_api_integration.py --host <device-ip> \
+  --psk <base64-psk> --negative-tests
+```
 
-- **Showroom checks:** Hardware acceptance criteria are tracked in
-  [`docs/showroom-acceptance.md`](docs/showroom-acceptance.md); this README does
-  not claim full on-site showroom sign-off.
+Tested hardware and Home Assistant versions are listed in the
+[hardware smoke checklist](docs/stability/hardware-smoke-checklist.md).
 
 ## Versions
 

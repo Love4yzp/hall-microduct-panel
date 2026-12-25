@@ -63,8 +63,7 @@ push also protects against a concurrent creator. Re-running therefore cannot
 move an existing tag or create a duplicate.
 
 The local tests exercise version calculation in temporary Git repositories and
-check the workflow definition. On GitHub, the `auto-tag` job has created and
-pushed `v0.3.0` after a merge to `main`; no release followed (see below).
+check the workflow definition.
 
 ## Firmware version source
 
