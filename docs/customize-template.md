@@ -238,3 +238,37 @@ Then:
 2. Point `UI_FONT_TITLE` or `UI_FONT_LABEL` at `&ui_font_cjk20`.
 3. Remove unused custom font files in `main/assets/` and verify flash footprint
    with `./dev build`.
+
+---
+
+## Recipe 4: Add or Update Bilingual UI Strings (`中文` / `English`)
+
+All user-visible strings live in one table: `main/i18n/i18n_strings.def`.
+Do not hard-code user-visible literals in `main/pages/*.c` or system modals.
+
+1. Add one row in `main/i18n/i18n_strings.def`:
+
+   ```c
+   X(I18N_MY_PAGE_STATUS_FMT, "已连接 %d 台设备", "%d devices connected")
+   ```
+
+   Keep both languages non-empty and keep printf format specifiers in identical
+   order and type.
+
+2. Read the string via `i18n_str(I18N_MY_PAGE_STATUS_FMT)` (include `"i18n.h"`).
+   To support live language switching, save widget pointers and refresh labels
+   on `VIEW_EVENT_LANG_CHANGED` under `lv_port_sem_take()` /
+   `lv_port_sem_give()`.
+
+3. If you added new Chinese characters, regenerate the CJK subset fonts:
+
+   ```bash
+   python3 scripts/generate_showroom_fonts.py --runner-glyphs main/showroom/runner_glyphs.txt
+   ```
+
+4. Verify completeness, printf specifier parity, zero hard-coded page/modal
+   strings, and font coverage:
+
+   ```bash
+   python3 scripts/test_i18n.py
+   ```

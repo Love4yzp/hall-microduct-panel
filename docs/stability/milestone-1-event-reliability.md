@@ -77,6 +77,8 @@ the payload only while its subscribed handler is running.
 | `VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT` | HA switch/Core adapter | HA switch screen | `struct view_data_ha_switch_publish_result` | Critical generation-tagged Core command result and authoritative value; the legacy name no longer means MQTT publish acceptance. |
 | `VIEW_EVENT_WLED_STATE` | LED strip model (MQTT feedback and answered commands) | LED strip page | `struct view_data_wled_state` | Replaceable state, latest value. |
 | `VIEW_EVENT_WLED_CMD` | LED strip page | LED strip model | `struct view_data_wled_cmd` | Critical user command. The page throttles brightness to one per 200 ms plus the released value; dropped, never replayed, while MQTT is offline. |
+| `VIEW_EVENT_LANG_SET` | Settings modal | `i18n_model` | `uint8_t` (`enum app_lang`) | Critical user command; ignored while showroom state is `RUNNING` or `ABORTING`. |
+| `VIEW_EVENT_LANG_CHANGED` | `i18n_model` | All UI pages and system modals | `uint8_t` (`enum app_lang`) | Replaceable state, latest value. |
 
 ## Interface and seam decision
 

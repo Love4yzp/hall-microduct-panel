@@ -40,7 +40,8 @@ View initialization creates the dynamic `nav` tileview, display and HA config mo
 | --- | --- |
 | Customizing pages, entities, palette, icons, or fonts | `docs/customize-template.md` |
 | Showroom QA remote (MQTT `mdqa-showroom/v1` client) | contract: `tools/showroom/PROTOCOL.md` in suharvest/microduck-factory-qa (single source; read it, do not copy), `main/showroom/`, `main/pages/page_showroom*.c`; CJK charset from the runner lives in `main/showroom/runner_glyphs.txt`, regenerate fonts with `scripts/generate_showroom_fonts.py --runner-glyphs <file>` |
-| LED strip panel (WLED over the shared MQTT client) | `main/wled/wled_presets.h` (preset ids/labels and topics; rerun `scripts/generate_showroom_fonts.py` after text changes), `main/wled/`, `main/pages/page_wled.c`, `scripts/test_wled.py` |
+| LED strip panel (WLED over the shared MQTT client) | `main/wled/wled_presets.h` (preset ids/i18n keys and topics; edit text in `main/i18n/i18n_strings.def` and rerun `scripts/generate_showroom_fonts.py`), `main/wled/`, `main/pages/page_wled.c`, `scripts/test_wled.py` |
+| Bilingual UI strings & language switch (`中文` / `English`) | `main/i18n/i18n_strings.def` (single table), `main/i18n/i18n.[ch]` (UI-free lookups + runner-key translation), `main/i18n/i18n_model.[ch]` (NVS `"lang"` + `RUNNING`/`ABORTING` guard), `scripts/test_i18n.py` |
 | Boot order | `main/main.c` |
 | Runtime module wiring | `main/indicator_model.c`, `main/indicator_view.c` |
 | Shared event ids and payloads | `main/view_data_types.h` |
