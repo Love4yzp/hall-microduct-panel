@@ -278,6 +278,7 @@ esp_err_t indicator_nvs_write(char *p_key, void *p_data, size_t len)
 static view_event_handler_t s_lang_set_cb = NULL;
 static uint8_t s_last_published = 255;
 static int s_publish_count = 0;
+static int s_drop_next = 0;
 
 bool view_event_subscribe(enum view_event_id id, view_event_handler_t h, void *ctx)
 {
@@ -289,6 +290,10 @@ view_event_delivery_t view_event_publish_state(
     enum view_event_id id, const void *payload, size_t payload_size)
 {
     (void)payload_size;
+    if (s_drop_next > 0) {
+        s_drop_next--;
+        return VIEW_EVENT_DELIVERY_DROPPED;
+    }
     if (id == VIEW_EVENT_LANG_CHANGED && payload != NULL) {
         s_last_published = *(const uint8_t *)payload;
         s_publish_count++;
@@ -358,6 +363,16 @@ int main(void)
     assert(i18n_get_lang() == APP_LANG_ZH);
     assert(s_publish_count == before);
 
+    /* A dropped event is retried, or the pages would keep the old language */
+    s_drop_next = 3;
+    send_lang_set(APP_LANG_EN);
+    assert(s_drop_next == 0);
+    assert(s_publish_count == before + 1 && s_last_published == APP_LANG_EN);
+
+    /* Selecting the active language again republishes it */
+    send_lang_set(APP_LANG_EN);
+    assert(s_publish_count == before + 2 && s_last_published == APP_LANG_EN);
+
     /* 6. Stored invalid byte / wrong length fall back to ZH */
     s_nvs_has = true;
     s_nvs_buf[0] = 0xFF;
@@ -403,6 +418,11 @@ MODEL_STUBS = {
     "freertos/FreeRTOS.h": """
         #pragma once
         #define portMAX_DELAY 0xffffffffU
+        #define pdMS_TO_TICKS(ms) (ms)
+    """,
+    "freertos/task.h": """
+        #pragma once
+        static inline void vTaskDelay(unsigned t) { (void)t; }
     """,
     "freertos/semphr.h": """
         #pragma once

@@ -6,10 +6,14 @@
 
 #ifdef ESP_PLATFORM
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "storage_nvs.h"
 #define I18N_NVS_KEY "lang"
 static const char *TAG = "i18n";
 #endif
+
+#define LANG_PUBLISH_ATTEMPTS 20
 
 static bool s_initialized = false;
 static bool s_subscribed = false;
@@ -66,6 +70,18 @@ static void publish_lang(enum app_lang lang)
     uint8_t payload = (uint8_t)lang;
     view_event_delivery_t d = view_event_publish_state(
         VIEW_EVENT_LANG_CHANGED, &payload, sizeof(payload));
+    /*
+     * State events are dropped, not queued, while another task holds the event
+     * lock. Nothing republishes the language later, so retry here: a lost event
+     * would leave every page in the previous language.
+     */
+    for (int i = 1; i < LANG_PUBLISH_ATTEMPTS && d == VIEW_EVENT_DELIVERY_DROPPED; i++) {
+#ifdef ESP_PLATFORM
+        vTaskDelay(pdMS_TO_TICKS(10));
+#endif
+        d = view_event_publish_state(
+            VIEW_EVENT_LANG_CHANGED, &payload, sizeof(payload));
+    }
 #ifdef ESP_PLATFORM
     if (d != VIEW_EVENT_DELIVERY_ENQUEUED && d != VIEW_EVENT_DELIVERY_COALESCED) {
         ESP_LOGW(TAG, "lang state publish failed (delivery=%d)", (int)d);
