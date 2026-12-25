@@ -1,0 +1,17 @@
+{
+  "_说明": "动作区 #24 手柄键位的唯一依据。status 只有 confirmed 时，文案才能写出按键名；confirmed 必须有 evidence（日志或现场实按记录）。",
+  "duck": "#24",
+  "stand": {
+    "key": "A",
+    "status": "confirmed",
+    "evidence": "2026-12-25 用户现场实按 #24 手柄确认：A 键可以站立"
+  },
+  "sit": {
+    "key": "A",
+    "status": "confirmed",
+    "evidence": "2026-12-25 用户现场实按 #24 手柄确认：A 键可以坐下"
+  },
+  "forbidden": [
+    "长按 Select 会卸力或关机"
+  ]
+}

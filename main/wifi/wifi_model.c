@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "esp_system.h"
+#include "esp_mac.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
 
@@ -115,6 +116,13 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 		case WIFI_EVENT_STA_START:
 		{
 			ESP_LOGI(TAG, "wifi event: WIFI_EVENT_STA_START");
+			/* Wall-powered tabletop panel: disable Wi-Fi modem sleep so
+			 * incoming MQTT state/photo bursts do not stall on DTIM wakeups. */
+			esp_err_t ps_err = esp_wifi_set_ps(WIFI_PS_NONE);
+			if(ps_err != ESP_OK)
+			{
+				ESP_LOGW(TAG, "wifi set ps NONE failed: %s", esp_err_to_name(ps_err));
+			}
 			struct view_data_wifi_st st;
 			wifi_model_state_start(&st);
 			_wifi_st_set(&st);
@@ -143,7 +151,13 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 				? event->ssid_len : sizeof(st.ssid) - 1;
 			memcpy(st.ssid, event->ssid, ssid_len);
 			st.ssid[ssid_len] = '\0';
-			st.rssi = -50; // todo
+			wifi_ap_record_t ap;
+			if(esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
+			{
+				st.rssi = ap.rssi;
+				ESP_LOGI(TAG, "joined AP " MACSTR " channel %d rssi %d",
+						 MAC2STR(ap.bssid), ap.primary, ap.rssi);
+			}
 			st.is_connected = true;
 			st.is_connecting = false;
 			st.has_ip = false;
@@ -248,6 +262,20 @@ static void _ip_event_handler(void* arg, esp_event_base_t event_base, int32_t ev
 	}
 }
 
+/* Several access points share one SSID on site. The default fast scan joins the
+ * first one heard, however weak; scan every channel and take the strongest. */
+static bool _wifi_prefer_strongest_ap(wifi_config_t* config)
+{
+	if(config->sta.scan_method == WIFI_ALL_CHANNEL_SCAN &&
+	   config->sta.sort_method == WIFI_CONNECT_AP_BY_SIGNAL)
+	{
+		return false;
+	}
+	config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+	config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+	return true;
+}
+
 static int _wifi_connect(const char* p_ssid, const char* p_password, int retry_num) {
 	wifi_config_t wifi_config = {0};
 	strlcpy((char*)wifi_config.sta.ssid, p_ssid, sizeof(wifi_config.sta.ssid));
@@ -262,6 +290,7 @@ static int _wifi_connect(const char* p_ssid, const char* p_password, int retry_n
 		wifi_config.sta.threshold.authmode = WIFI_AUTH_OPEN;
 	}
 	wifi_config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+	(void)_wifi_prefer_strongest_ap(&wifi_config);
 
 	_wifi_control_lock();
 	struct view_data_wifi_st st;
@@ -657,6 +686,15 @@ int indicator_wifi_model_init(void) {
 			&_g_wifi_model.control, false, 3);
 		ESP_LOGI(TAG, "last config ssid: %s", wifi_cfg.sta.ssid);
 		ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+		/* Networks saved by older firmware still carry the fast-scan setting. */
+		if(_wifi_prefer_strongest_ap(&wifi_cfg))
+		{
+			esp_err_t cfg_err = esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg);
+			if(cfg_err != ESP_OK)
+			{
+				ESP_LOGW(TAG, "wifi AP selection not updated: %s", esp_err_to_name(cfg_err));
+			}
+		}
 		ESP_ERROR_CHECK(esp_wifi_start());
 	}
 	else

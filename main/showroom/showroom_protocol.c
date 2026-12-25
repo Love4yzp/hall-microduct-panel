@@ -647,6 +647,28 @@ static bool parse_counts_obj(json_cursor_t *c, struct showroom_snapshot *snap)
     }
 }
 
+/* Reason codes arrive most important first; the panel shows only that one. */
+static bool parse_first_reason(json_cursor_t *c, char *dst, size_t cap)
+{
+    dst[0] = '\0';
+    if (j_parse_null(c)) {
+        return true;
+    }
+    if (!j_consume(c, '[')) {
+        return false;
+    }
+    if (j_consume(c, ']')) {
+        return true;
+    }
+    if (!j_parse_string(c, dst, cap)) {
+        return false;
+    }
+    while (j_consume(c, ',')) {
+        if (!j_skip_value(c)) return false;
+    }
+    return j_consume(c, ']');
+}
+
 static bool parse_failed_array(json_cursor_t *c, struct showroom_snapshot *snap)
 {
     if (j_parse_null(c)) {
@@ -679,28 +701,7 @@ static bool parse_failed_array(json_cursor_t *c, struct showroom_snapshot *snap)
                 } else if (strcmp(key, "result") == 0) {
                     if (!j_parse_string(c, item.result, sizeof(item.result))) return false;
                 } else if (strcmp(key, "reasons") == 0) {
-                    if (j_parse_null(c)) {
-                        item.reason[0] = '\0';
-                    } else if (j_consume(c, '[')) {
-                        bool first = true;
-                        if (!j_consume(c, ']')) {
-                            while (true) {
-                                if (first) {
-                                    if (!j_parse_string(c, item.reason, sizeof(item.reason))) {
-                                        return false;
-                                    }
-                                    first = false;
-                                } else {
-                                    if (!j_skip_value(c)) return false;
-                                }
-                                if (j_consume(c, ',')) continue;
-                                if (!j_consume(c, ']')) return false;
-                                break;
-                            }
-                        }
-                    } else {
-                        return false;
-                    }
+                    if (!parse_first_reason(c, item.reason, sizeof(item.reason))) return false;
                 } else {
                     if (!j_skip_value(c)) return false;
                 }
@@ -1077,9 +1078,10 @@ enum showroom_parse_result showroom_parse_state_json(
         memcpy(next->result_mode, next->run_mode, sizeof(next->result_mode));
         memcpy(next->result_run_id, next->run_id, sizeof(next->result_run_id));
     } else if (snap->has_result) {
-        bool same_run = (next->run_id[0] != '\0' &&
-                         strcmp(next->run_id, snap->result_run_id) == 0);
-        if (same_run || next->state == SHOWROOM_STATE_RESULT) {
+        /* Never dress this run up with another run's result. */
+        bool same_run = strcmp(next->run_id, snap->result_run_id) == 0 ||
+                        (next->run_id[0] == '\0' && next->state == SHOWROOM_STATE_RESULT);
+        if (same_run) {
             next->has_result = snap->has_result;
             memcpy(next->result_run_id, snap->result_run_id, sizeof(next->result_run_id));
             memcpy(next->result_mode, snap->result_mode, sizeof(next->result_mode));
@@ -1090,11 +1092,18 @@ enum showroom_parse_result showroom_parse_state_json(
         }
     }
 
+    /* Failures already collected from $P/step belong to the run, not to one snapshot. */
+    if (next->failed_count == 0 && next->run_id[0] != '\0' &&
+        strcmp(next->run_id, snap->run_id) == 0) {
+        next->failed_count = snap->failed_count;
+        memcpy(next->failed, snap->failed, sizeof(next->failed));
+    }
+
     /* Fallback result derivation from counts if in RESULT without $P/result yet */
     if (next->state == SHOWROOM_STATE_RESULT && !next->has_result) {
         if (next->count_fail > 0) {
             next->result_kind = SHOWROOM_RESULT_FAIL;
-        } else if (next->count_na > 0 || next->count_error > 0) {
+        } else if (next->count_na > 0 || next->count_error > 0 || next->count_pass == 0) {
             next->result_kind = SHOWROOM_RESULT_INCOMPLETE;
         } else {
             next->result_kind = SHOWROOM_RESULT_PASS;
@@ -1178,6 +1187,12 @@ enum showroom_parse_result showroom_parse_result_json(
 
     if (!saw_version || version != 1 || !saw_result) {
         { rc = SHOWROOM_PARSE_INVALID; goto out; }
+    }
+
+    /* A retained result of another run must not overwrite the one on screen. */
+    if (snap->has_run && snap->run_id[0] != '\0' &&
+        strcmp(snap->run_id, tmp->result_run_id) != 0) {
+        { rc = SHOWROOM_PARSE_STALE_SEQ; goto out; }
     }
 
     snap->has_result = true;
@@ -1458,6 +1473,71 @@ enum showroom_parse_result showroom_tracker_on_result(
     return showroom_parse_result_json(json, len, &tracker->snap);
 }
 
+enum showroom_parse_result showroom_tracker_on_step(
+    struct showroom_tracker *tracker, const char *json, size_t len)
+{
+    if (tracker == NULL || json == NULL || len == 0) {
+        return SHOWROOM_PARSE_INVALID;
+    }
+    if (len > SHOWROOM_MAX_MSG_BYTES) {
+        return SHOWROOM_PARSE_TOO_LARGE;
+    }
+
+    struct showroom_failed_item item;
+    memset(&item, 0, sizeof(item));
+    char run_id[sizeof(tracker->snap.run_id)] = "";
+    int32_t version = 0;
+
+    json_cursor_t c = { .s = json, .len = len, .pos = 0, .depth = 0 };
+    if (!j_consume(&c, '{')) {
+        return SHOWROOM_PARSE_INVALID;
+    }
+    do {
+        char key[24];
+        if (!j_parse_string(&c, key, sizeof(key)) || !j_consume(&c, ':')) {
+            return SHOWROOM_PARSE_INVALID;
+        }
+        bool ok;
+        if (strcmp(key, "v") == 0) {
+            ok = j_parse_int32(&c, &version);
+        } else if (strcmp(key, "run_id") == 0) {
+            ok = j_parse_string(&c, run_id, sizeof(run_id));
+        } else if (strcmp(key, "key") == 0) {
+            ok = j_parse_string(&c, item.key, sizeof(item.key));
+        } else if (strcmp(key, "label") == 0) {
+            ok = j_parse_string(&c, item.label, sizeof(item.label));
+        } else if (strcmp(key, "result") == 0) {
+            ok = j_parse_string(&c, item.result, sizeof(item.result));
+        } else if (strcmp(key, "reasons") == 0) {
+            ok = parse_first_reason(&c, item.reason, sizeof(item.reason));
+        } else {
+            ok = j_skip_value(&c);
+        }
+        if (!ok) {
+            return SHOWROOM_PARSE_INVALID;
+        }
+    } while (j_consume(&c, ','));
+    if (!j_consume(&c, '}') || version != 1 || item.key[0] == '\0') {
+        return SHOWROOM_PARSE_INVALID;
+    }
+
+    struct showroom_snapshot *snap = &tracker->snap;
+    bool failed = strcmp(item.result, "FAIL") == 0 || strcmp(item.result, "NA") == 0 ||
+                  strcmp(item.result, "ERROR") == 0;
+    if (!failed || snap->state != SHOWROOM_STATE_RUNNING ||
+        strcmp(run_id, snap->run_id) != 0 ||
+        snap->failed_count >= SHOWROOM_MAX_FAILED) {
+        return SHOWROOM_PARSE_STALE_SEQ;
+    }
+    for (uint8_t i = 0; i < snap->failed_count; i++) {
+        if (strcmp(snap->failed[i].key, item.key) == 0) {
+            return SHOWROOM_PARSE_STALE_SEQ; /* QoS 1 redelivery */
+        }
+    }
+    snap->failed[snap->failed_count++] = item;
+    return SHOWROOM_PARSE_OK;
+}
+
 enum showroom_parse_result showroom_tracker_on_ack(
     struct showroom_tracker *tracker, const char *json, size_t len)
 {
@@ -1473,6 +1553,7 @@ enum showroom_parse_result showroom_tracker_on_ack(
     if (tracker->pending_ack && strcmp(tracker->pending_cmd_id, ack.id) == 0) {
         tracker->pending_ack = false;
         tracker->snap.cmd_timeout = false;
+        tracker->notice_since_ms = 0;
         if (ack.ok || strcmp(ack.code, "REJECTED_STATE") == 0) {
             tracker->snap.notice_msg[0] = '\0';
         } else if (strcmp(ack.code, "BUSY") == 0) {
@@ -1480,6 +1561,12 @@ enum showroom_parse_result showroom_tracker_on_ack(
                 tracker->snap.notice_msg,
                 sizeof(tracker->snap.notice_msg),
                 "控制器忙碌，请稍后重试");
+        } else if (strcmp(ack.code, "MODE_UNAVAILABLE") == 0) {
+            /* ack.msg carries raw device errors; the row and maintenance page explain them */
+            snprintf(
+                tracker->snap.notice_msg,
+                sizeof(tracker->snap.notice_msg),
+                "设备异常，这一项暂时不能开始");
         } else if (ack.msg[0] != '\0') {
             snprintf(
                 tracker->snap.notice_msg,
@@ -1523,6 +1610,19 @@ int showroom_tracker_prepare_cmd(
     return n;
 }
 
+void showroom_tracker_cmd_not_sent(struct showroom_tracker *tracker)
+{
+    if (tracker == NULL) {
+        return;
+    }
+    tracker->pending_ack = false;
+    tracker->notice_since_ms = 0;
+    snprintf(
+        tracker->snap.notice_msg,
+        sizeof(tracker->snap.notice_msg),
+        "命令没有发出，请检查网络");
+}
+
 bool showroom_tracker_tick(struct showroom_tracker *tracker, uint64_t now_ms)
 {
     if (tracker == NULL) {
@@ -1530,11 +1630,22 @@ bool showroom_tracker_tick(struct showroom_tracker *tracker, uint64_t now_ms)
     }
     bool changed = false;
 
+    if (tracker->snap.notice_msg[0] != '\0') {
+        if (tracker->notice_since_ms == 0) {
+            tracker->notice_since_ms = now_ms;
+        } else if (now_ms - tracker->notice_since_ms >= SHOWROOM_NOTICE_MS) {
+            tracker->snap.notice_msg[0] = '\0';
+            tracker->snap.cmd_timeout = false;
+            changed = true;
+        }
+    }
+
     if (tracker->pending_ack &&
         now_ms >= tracker->pending_cmd_ms &&
         (now_ms - tracker->pending_cmd_ms) >= SHOWROOM_ACK_TIMEOUT_MS) {
         tracker->pending_ack = false;
         tracker->snap.cmd_timeout = true;
+        tracker->notice_since_ms = now_ms;
         snprintf(
             tracker->snap.notice_msg,
             sizeof(tracker->snap.notice_msg),

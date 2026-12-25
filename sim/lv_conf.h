@@ -93,6 +93,9 @@
 /* Off-screen render to a buffer — used by the sim's headless screenshot path. */
 #define LV_USE_SNAPSHOT 1
 
+/* JPEG decoder for the showroom judged photos (same TJpgDec as the firmware). */
+#define LV_USE_TJPGD 1
+
 /*====================
    FONTS
  *====================*/

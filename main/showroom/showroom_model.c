@@ -1,4 +1,5 @@
 #include "showroom.h"
+#include "showroom_photo.h"
 
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -11,6 +12,7 @@
 #include "view_data_types.h"
 #include "view_event.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -29,16 +31,21 @@ static char s_prefix[SHOWROOM_TOPIC_PREFIX_MAX];
 static char s_panel_id[16];
 static char s_topic_state[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_topic_result[SHOWROOM_TOPIC_BUF_SIZE];
+static char s_topic_step[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_topic_ack[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_topic_runner_online[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_topic_panel_online[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_topic_cmd[SHOWROOM_TOPIC_BUF_SIZE];
+static char s_topic_photo[SHOWROOM_TOPIC_BUF_SIZE];
 
 /* Chunk reassembly buffer for multi-fragment MQTT_EVENT_DATA packets */
 static char s_rx_topic[SHOWROOM_TOPIC_BUF_SIZE];
 static char s_rx_buf[SHOWROOM_MAX_MSG_BYTES + 1];
 static int s_rx_expected_len = 0;
 static bool s_rx_active = false;
+
+/* Judged photos have their own reassembly buffer; state stays capped at 2 KiB. */
+static struct showroom_photo_rx s_photo_rx;
 
 static uint64_t now_ms(void)
 {
@@ -71,10 +78,12 @@ static void load_prefix_and_topics(void)
 
     snprintf(s_topic_state, sizeof(s_topic_state), "%s/state", s_prefix);
     snprintf(s_topic_result, sizeof(s_topic_result), "%s/result", s_prefix);
+    snprintf(s_topic_step, sizeof(s_topic_step), "%s/step", s_prefix);
     snprintf(s_topic_ack, sizeof(s_topic_ack), "%s/ack", s_prefix);
     snprintf(s_topic_runner_online, sizeof(s_topic_runner_online), "%s/runner/online", s_prefix);
     snprintf(s_topic_panel_online, sizeof(s_topic_panel_online), "%s/panel/%s/online", s_prefix, s_panel_id);
     snprintf(s_topic_cmd, sizeof(s_topic_cmd), "%s/cmd", s_prefix);
+    snprintf(s_topic_photo, sizeof(s_topic_photo), "%s/photo", s_prefix);
 
     ESP_LOGI(TAG, "Showroom prefix='%s' panel_id='%s'", s_prefix, s_panel_id);
 }
@@ -87,10 +96,26 @@ static void publish_current_snapshot_locked(void)
     xSemaphoreGive(s_tracker_lock);
 }
 
+static atomic_bool s_photo_event_pending;
+
+static void publish_photo_state(void)
+{
+    struct view_data_showroom_photo evt = {
+        .revision = showroom_photo_store_revision(),
+    };
+    view_event_delivery_t delivery = view_event_publish_state(
+        VIEW_EVENT_SHOWROOM_PHOTO, &evt, sizeof(evt));
+    if (delivery != VIEW_EVENT_DELIVERY_ENQUEUED &&
+        delivery != VIEW_EVENT_DELIVERY_COALESCED) {
+        atomic_store(&s_photo_event_pending, true); /* repeated by the tick */
+    }
+}
+
 static void dispatch_complete_message(
     const char *topic, const char *data, size_t data_len)
 {
     bool should_publish = false;
+    bool photo_changed = false;
     uint64_t ts = now_ms();
 
     xSemaphoreTake(s_tracker_lock, portMAX_DELAY);
@@ -99,6 +124,9 @@ static void dispatch_complete_message(
             showroom_tracker_on_state(&s_tracker, data, data_len, ts);
         if (r == SHOWROOM_PARSE_OK) {
             should_publish = true;
+            if (showroom_photo_store_begin_run(s_tracker.snap.run_id)) {
+                photo_changed = true;
+            }
         } else if (r == SHOWROOM_PARSE_STALE_SEQ) {
             ESP_LOGD(TAG, "Dropped stale state snapshot");
         } else {
@@ -109,8 +137,30 @@ static void dispatch_complete_message(
             showroom_tracker_on_result(&s_tracker, data, data_len);
         if (r == SHOWROOM_PARSE_OK) {
             should_publish = true;
+            /* Only arm the photo store from $P/result if we are in RUNNING,
+             * RESULT, or still waiting for the first $P/state snapshot; a
+             * retained $P/result arriving in READY/IDLE belongs to an old run. */
+            if (!s_tracker.snap.has_state ||
+                s_tracker.snap.state == SHOWROOM_STATE_RUNNING ||
+                s_tracker.snap.state == SHOWROOM_STATE_RESULT) {
+                const char *run_id = s_tracker.snap.result_run_id[0]
+                    ? s_tracker.snap.result_run_id : s_tracker.snap.run_id;
+                if (showroom_photo_store_begin_run(run_id)) {
+                    photo_changed = true;
+                }
+            }
+        } else if (r == SHOWROOM_PARSE_STALE_SEQ) {
+            ESP_LOGD(TAG, "Ignored result of another run");
         } else {
             ESP_LOGW(TAG, "Invalid result JSON (rc=%d)", (int)r);
+        }
+    } else if (strcmp(topic, s_topic_step) == 0) {
+        enum showroom_parse_result r =
+            showroom_tracker_on_step(&s_tracker, data, data_len);
+        if (r == SHOWROOM_PARSE_OK) {
+            should_publish = true;
+        } else if (r != SHOWROOM_PARSE_STALE_SEQ) {
+            ESP_LOGW(TAG, "Invalid step JSON (rc=%d)", (int)r);
         }
     } else if (strcmp(topic, s_topic_ack) == 0) {
         enum showroom_parse_result r =
@@ -128,6 +178,9 @@ static void dispatch_complete_message(
         publish_current_snapshot_locked();
     } else {
         xSemaphoreGive(s_tracker_lock);
+    }
+    if (photo_changed) {
+        publish_photo_state();
     }
 }
 
@@ -155,6 +208,8 @@ void showroom_mqtt_on_connected(esp_mqtt_client_handle_t client)
 
     esp_mqtt_client_subscribe(client, s_topic_state, 1);
     esp_mqtt_client_subscribe(client, s_topic_result, 1);
+    esp_mqtt_client_subscribe(client, s_topic_step, 1);
+    esp_mqtt_client_subscribe(client, s_topic_photo, 1);
     esp_mqtt_client_subscribe(client, s_topic_ack, 1);
     esp_mqtt_client_subscribe(client, s_topic_runner_online, 1);
     esp_mqtt_client_publish(client, s_topic_panel_online, "1", 1, 1, 1);
@@ -174,12 +229,48 @@ void showroom_mqtt_on_disconnected(void)
         return;
     }
     s_rx_active = false;
+    showroom_photo_rx_free(&s_photo_rx);
     xSemaphoreTake(s_tracker_lock, portMAX_DELAY);
     bool changed = showroom_tracker_on_mqtt_connected(&s_tracker, false);
     if (changed) {
         publish_current_snapshot_locked();
     } else {
         xSemaphoreGive(s_tracker_lock);
+    }
+}
+
+static bool is_photo_topic(const char *topic, int topic_len)
+{
+    size_t plen = strlen(s_topic_photo);
+    return topic != NULL && topic_len == (int)plen &&
+           memcmp(topic, s_topic_photo, plen) == 0;
+}
+
+static void handle_photo_data(
+    const char *data, int data_len, int current_offset, int total_len)
+{
+    if (current_offset < 0 || total_len <= 0) {
+        showroom_photo_rx_free(&s_photo_rx);
+        return;
+    }
+    const uint8_t *whole = NULL;
+    bool complete = showroom_photo_rx_feed(
+        &s_photo_rx,
+        (const uint8_t *)data,
+        (size_t)data_len,
+        (size_t)current_offset,
+        (size_t)total_len,
+        &whole);
+    if (!complete) {
+        return;
+    }
+    bool accepted = showroom_photo_store_accept(whole, (size_t)total_len);
+    showroom_photo_rx_free(&s_photo_rx);
+    if (accepted) {
+        ESP_LOGI(TAG, "Judged photo accepted (%u bytes)", (unsigned)total_len);
+        publish_photo_state();
+    } else {
+        ESP_LOGW(TAG, "Rejected judged photo (%u bytes)", (unsigned)total_len);
     }
 }
 
@@ -193,6 +284,30 @@ void showroom_mqtt_on_data(
 {
     if (!s_initialized || data == NULL || data_len <= 0 || total_len <= 0) {
         return;
+    }
+
+    /*
+     * Judged photos use a separate 40 KiB path; state/result stay at 2 KiB.
+     * In esp-mqtt, topic is only populated on the first chunk (offset == 0);
+     * continuation chunks arrive with topic == NULL, topic_len == 0.
+     * Any new message starting at offset 0 abandons an incomplete photo rx.
+     */
+    if (current_offset == 0) {
+        if (is_photo_topic(topic, topic_len)) {
+            s_rx_active = false;
+            handle_photo_data(data, data_len, current_offset, total_len);
+            return;
+        }
+        if (s_photo_rx.active) {
+            showroom_photo_rx_free(&s_photo_rx);
+        }
+    } else if (s_photo_rx.active || is_photo_topic(topic, topic_len)) {
+        if (topic_len > 0 && !is_photo_topic(topic, topic_len)) {
+            showroom_photo_rx_free(&s_photo_rx);
+        } else {
+            handle_photo_data(data, data_len, current_offset, total_len);
+            return;
+        }
     }
 
     /* Fast path: complete single-frame message */
@@ -255,6 +370,11 @@ static void on_showroom_cmd_event(
     snprintf(cmd.mode, sizeof(cmd.mode), "%s", ev->mode);
     cmd.on = ev->on;
 
+    if (cmd.kind == SHOWROOM_CMD_START) {
+        showroom_photo_store_leave_run();
+        publish_photo_state();
+    }
+
     char payload[256];
     xSemaphoreTake(s_tracker_lock, portMAX_DELAY);
     int n = showroom_tracker_prepare_cmd(
@@ -273,6 +393,9 @@ static void on_showroom_cmd_event(
         &mqtt_ha_instance, s_topic_cmd, payload, (size_t)n, 1, 0);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Failed to enqueue showroom cmd publish: %d", (int)err);
+        xSemaphoreTake(s_tracker_lock, portMAX_DELAY);
+        showroom_tracker_cmd_not_sent(&s_tracker);
+        publish_current_snapshot_locked();
     } else {
         ESP_LOGI(TAG, "Sent showroom cmd: %s", payload);
     }
@@ -291,6 +414,10 @@ static void on_tick_timer(void *arg)
     } else {
         xSemaphoreGive(s_tracker_lock);
     }
+    showroom_store_retry_announce();
+    if (atomic_exchange(&s_photo_event_pending, false)) {
+        publish_photo_state();
+    }
 }
 
 int showroom_model_init(void)
@@ -300,6 +427,7 @@ int showroom_model_init(void)
     }
 
     showroom_store_init();
+    showroom_photo_store_init();
     s_tracker_lock = xSemaphoreCreateMutex();
     if (s_tracker_lock == NULL) {
         return ESP_ERR_NO_MEM;

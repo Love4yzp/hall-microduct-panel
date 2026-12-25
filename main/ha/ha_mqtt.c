@@ -101,6 +101,7 @@ static void _mqtt_ha_connected(instance_mqtt *instance)
 static void _mqtt_ha_stop(instance_mqtt *instance)
 {
     /* A deliberate client stop does not raise MQTT_EVENT_DISCONNECTED. */
+    showroom_mqtt_on_disconnected();
     wled_mqtt_on_disconnected();
     if (instance->mqtt_cfg != NULL) {
         free(instance->mqtt_cfg);
@@ -189,6 +190,8 @@ static void _mqtt_ha_start(instance_mqtt *instance)
         .credentials.username = hf_cfg.username,
         .credentials.authentication.password = hf_cfg.password,
         .buffer.size = 2560,
+        /* The default waits 10 s, during which the panel shows as not connected. */
+        .network.reconnect_timeout_ms = 1000,
         .session.last_will = {
             .topic = lwt_topic,
             .msg = lwt_topic ? "0" : NULL,

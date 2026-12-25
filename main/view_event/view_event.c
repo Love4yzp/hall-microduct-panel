@@ -91,6 +91,7 @@ static const struct view_event_descriptor s_descriptors[VIEW_EVENT_ALL] = {
     [VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT] =
         COMMAND(struct view_data_ha_switch_publish_result),
     [VIEW_EVENT_SHOWROOM_STATE] = STATE(struct view_data_showroom_state),
+    [VIEW_EVENT_SHOWROOM_PHOTO] = STATE(struct view_data_showroom_photo),
     [VIEW_EVENT_SHOWROOM_CMD] = COMMAND(struct view_data_showroom_cmd),
     [VIEW_EVENT_WLED_STATE] = STATE(struct view_data_wled_state),
     [VIEW_EVENT_WLED_CMD] = COMMAND(struct view_data_wled_cmd),

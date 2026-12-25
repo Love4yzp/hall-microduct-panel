@@ -1854,16 +1854,16 @@ class PagesContractTests(unittest.TestCase):
 
         self.assertEqual(
             extracted_ids,
-            ["showroom", "showroom_maint", "wled"],
-            "Default pages must be registered in order: showroom, showroom_maint, wled",
+            ["showroom", "wled", "showroom_maint"],
+            "Default pages must be registered in order: showroom, wled, showroom_maint",
         )
 
         self.assertIn("page_showroom_create", entries[0])
         self.assertIn("page_showroom_subscribe", entries[0])
-        self.assertIn("page_showroom_maint_create", entries[1])
-        self.assertIn("page_showroom_maint_subscribe", entries[1])
-        self.assertIn("page_wled_create", entries[2])
-        self.assertIn("page_wled_subscribe", entries[2])
+        self.assertIn("page_showroom_maint_create", entries[2])
+        self.assertIn("page_showroom_maint_subscribe", entries[2])
+        self.assertIn("page_wled_create", entries[1])
+        self.assertIn("page_wled_subscribe", entries[1])
 
         reg_body = extract_function_body(pages_c_code, "pages_register_all")
         self.assertIn(

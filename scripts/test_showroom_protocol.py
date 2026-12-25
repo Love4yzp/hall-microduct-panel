@@ -11,10 +11,12 @@ from host_test_helper import compile_and_run_c_test
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOWROOM_DIR = ROOT / "main" / "showroom"
+PAGES_DIR = ROOT / "main" / "pages"
 
 
 HARNESS_C = r"""
 #include "showroom_protocol.h"
+#include "page_showroom_text.h"
 
 #include <assert.h>
 #include <math.h>
@@ -359,8 +361,135 @@ static void test_incomplete_motion_result(void)
     assert(!snap.modes[1].ok);
 }
 
+static void test_failed_step_shows_while_running(void)
+{
+    struct showroom_tracker t;
+    showroom_tracker_init(&t);
+    const char *run = "{\"v\":1,\"seq\":%d,\"boot_id\":\"b\",\"state\":\"RUNNING\",\"run\":{\"id\":\"%s\",\"mode\":\"light\",\"counts\":{\"pass\":4,\"fail\":0,\"na\":0,\"error\":0}}}";
+    char buf[512];
+    snprintf(buf, sizeof(buf), run, 1, "r1");
+    assert(showroom_tracker_on_state(&t, buf, strlen(buf), 100) == SHOWROOM_PARSE_OK);
+
+    const char *pass = "{\"v\":1,\"run_id\":\"r1\",\"key\":\"lamp_on\",\"label\":\"点亮\",\"result\":\"PASS\",\"reasons\":[],\"files\":{}}";
+    const char *skipped = "{\"v\":1,\"run_id\":\"r1\",\"key\":\"duck_sit\",\"label\":\"坐下\",\"result\":\"SKIPPED\",\"reasons\":[\"POSTURE_UNKNOWN\"]}";
+    const char *fail = "{\"v\":1,\"run_id\":\"r1\",\"idx\":5,\"key\":\"qa_lamp_on\",\"label\":\"识别：白灯亮\",\"result\":\"FAIL\",\"reasons\":[\"NOT_LIT\",\"X\"],\"confidence\":null,\"files\":{\"annotated\":\"u\"}}";
+    const char *other = "{\"v\":1,\"run_id\":\"r0\",\"key\":\"k\",\"label\":\"l\",\"result\":\"FAIL\",\"reasons\":[]}";
+    assert(showroom_tracker_on_step(&t, pass, strlen(pass)) == SHOWROOM_PARSE_STALE_SEQ);
+    assert(showroom_tracker_on_step(&t, skipped, strlen(skipped)) == SHOWROOM_PARSE_STALE_SEQ);
+    assert(showroom_tracker_on_step(&t, other, strlen(other)) == SHOWROOM_PARSE_STALE_SEQ);
+    assert(showroom_tracker_on_step(&t, "{\"v\":1", 6) == SHOWROOM_PARSE_INVALID);
+    assert(t.snap.failed_count == 0);
+    assert(showroom_tracker_on_step(&t, fail, strlen(fail)) == SHOWROOM_PARSE_OK);
+    /* QoS 1 may deliver twice */
+    assert(showroom_tracker_on_step(&t, fail, strlen(fail)) == SHOWROOM_PARSE_STALE_SEQ);
+    assert(t.snap.failed_count == 1);
+    assert(strcmp(t.snap.failed[0].reason, "NOT_LIT") == 0);
+
+    /* Survives the 1 s heartbeats of this run, not the start of the next one */
+    snprintf(buf, sizeof(buf), run, 2, "r1");
+    assert(showroom_tracker_on_state(&t, buf, strlen(buf), 200) == SHOWROOM_PARSE_OK);
+    assert(t.snap.failed_count == 1);
+    snprintf(buf, sizeof(buf), run, 3, "r2");
+    assert(showroom_tracker_on_state(&t, buf, strlen(buf), 300) == SHOWROOM_PARSE_OK);
+    assert(t.snap.failed_count == 0);
+}
+
+static void test_result_never_mixes_runs(void)
+{
+    struct showroom_tracker t;
+    showroom_tracker_init(&t);
+    const char *old = "{\"v\":1,\"run_id\":\"r1\",\"mode\":\"motion\",\"result\":\"PASS\",\"counts\":{\"pass\":5,\"fail\":0,\"na\":0,\"error\":0},\"failed\":[]}";
+    assert(showroom_tracker_on_result(&t, old, strlen(old)) == SHOWROOM_PARSE_OK);
+
+    const char *res = "{\"v\":1,\"seq\":9,\"boot_id\":\"b\",\"state\":\"RESULT\",\"run\":{\"id\":\"r2\",\"mode\":\"light\",\"counts\":{\"pass\":4,\"fail\":1,\"na\":0,\"error\":0}}}";
+    assert(showroom_tracker_on_state(&t, res, strlen(res), 100) == SHOWROOM_PARSE_OK);
+    assert(t.snap.result_kind == SHOWROOM_RESULT_FAIL);
+    assert(strcmp(t.snap.result_mode, "light") == 0);
+
+    /* The old retained result arriving late is ignored */
+    assert(showroom_tracker_on_result(&t, old, strlen(old)) == SHOWROOM_PARSE_STALE_SEQ);
+    assert(t.snap.result_kind == SHOWROOM_RESULT_FAIL);
+
+    /* Nothing passed and nothing reported is not a pass */
+    const char *empty = "{\"v\":1,\"seq\":10,\"boot_id\":\"b\",\"state\":\"RESULT\",\"run\":{\"id\":\"r3\",\"mode\":\"light\"}}";
+    assert(showroom_tracker_on_state(&t, empty, strlen(empty), 200) == SHOWROOM_PARSE_OK);
+    assert(t.snap.result_kind == SHOWROOM_RESULT_INCOMPLETE);
+}
+
+static void test_notices_explain_and_expire(void)
+{
+    struct showroom_tracker t;
+    showroom_tracker_init(&t);
+    char buf[256];
+    struct showroom_cmd cmd = { .kind = SHOWROOM_CMD_START, .mode = "motion" };
+    assert(showroom_tracker_prepare_cmd(&t, &cmd, 1000, buf, sizeof(buf)) > 0);
+    const char *ack = "{\"v\":1,\"id\":\"p-000001\",\"ok\":false,\"code\":\"MODE_UNAVAILABLE\",\"state\":\"READY\",\"msg\":\"cam_b(status http=0)\"}";
+    assert(showroom_tracker_on_ack(&t, ack, strlen(ack)) == SHOWROOM_PARSE_OK);
+    assert(t.snap.notice_msg[0] != '\0' && strstr(t.snap.notice_msg, "http") == NULL);
+    showroom_tracker_tick(&t, 1500);
+    showroom_tracker_tick(&t, 1500 + SHOWROOM_NOTICE_MS - 1);
+    assert(t.snap.notice_msg[0] != '\0');
+    assert(showroom_tracker_tick(&t, 1500 + SHOWROOM_NOTICE_MS));
+    assert(t.snap.notice_msg[0] == '\0');
+
+    /* A command that never left the panel says so at once, without a timeout later */
+    assert(showroom_tracker_prepare_cmd(&t, &cmd, 20000, buf, sizeof(buf)) > 0);
+    showroom_tracker_cmd_not_sent(&t);
+    assert(t.snap.notice_msg[0] != '\0');
+    showroom_tracker_tick(&t, 23500);
+    assert(!t.snap.cmd_timeout);
+}
+
+static void test_page_texts(void)
+{
+    char buf[96];
+    struct showroom_failed_item item = { .result = "FAIL", .reason = "NOT_LIT" };
+    showroom_format_reason(&item, buf, sizeof(buf));
+    assert(strcmp(buf, "没看到白灯跟着开关亮灭") == 0);
+    strcpy(item.reason, "LOW_MARGIN");
+    strcpy(item.result, "NA");
+    showroom_format_reason(&item, buf, sizeof(buf));
+    assert(strcmp(buf, "没测成（LOW_MARGIN）") == 0);
+
+    showroom_format_device_problem("cam_a(status http=0), duck(robot: no reply)", buf, sizeof(buf));
+    assert(strcmp(buf, "鸭子#27、相机A异常") == 0);
+    showroom_format_device_problem("cam_a(lamp_roi not set)", buf, sizeof(buf));
+    assert(strcmp(buf, "还没设置 #27 的位置") == 0);
+    showroom_format_device_problem("连续 3 轮设备异常", buf, sizeof(buf));
+    assert(strcmp(buf, "连续 3 轮设备异常") == 0);
+
+    /* As sent on site: an unjudgeable round is a site problem, a slow visitor is not */
+    const char *live =
+        "{\"v\":1,\"seq\":232,\"boot_id\":\"71727aed\",\"state\":\"RESULT\",\"run\":{\"id\":\"r\",\"mode\":\"light\","
+        "\"counts\":{\"pass\":4,\"fail\":0,\"na\":2,\"error\":0},\"result\":\"INCOMPLETE\",\"failed\":["
+        "{\"key\":\"qa_lamp_on\",\"label\":\"识别：白灯亮\",\"result\":\"NA\",\"reasons\":[\"baseline_scene_changed\"]},"
+        "{\"key\":\"qa_lamp_off\",\"label\":\"识别：白灯灭\",\"result\":\"NA\",\"reasons\":[\"baseline_scene_changed\"]}]}}";
+    struct showroom_snapshot site;
+    showroom_snapshot_init(&site);
+    assert(showroom_parse_state_json(live, strlen(live), &site) == SHOWROOM_PARSE_OK);
+    assert(site.failed_count == 2 && showroom_needs_site_check(&site));
+    showroom_format_reason(&site.failed[0], buf, sizeof(buf));
+    assert(strstr(buf, "baseline") == NULL);
+    strcpy(site.failed[0].reason, "VISITOR_TIMEOUT");
+    assert(!showroom_needs_site_check(&site));
+
+    /* A light box that is not installed is reported as ok/"disabled" */
+    struct showroom_snapshot snap;
+    showroom_snapshot_init(&snap);
+    snap.pf_duck.present = snap.pf_light.present = snap.pf_light.ok = true;
+    strcpy(snap.pf_light.msg, "disabled");
+    struct showroom_device_view devices[SHOWROOM_DEVICE_MAX];
+    assert(showroom_list_devices(&snap, devices) == 1);
+    snap.pf_light.ok = false;
+    assert(showroom_list_devices(&snap, devices) == 2);
+}
+
 int main(void)
 {
+    test_failed_step_shows_while_running();
+    test_result_never_mixes_runs();
+    test_notices_explain_and_expire();
+    test_page_texts();
     test_mode_availability();
     test_preflight_missing_keys_are_absent();
     test_incomplete_motion_result();
@@ -381,12 +510,21 @@ class ShowroomProtocolHostTests(unittest.TestCase):
     def test_showroom_protocol_c_unit_suite(self) -> None:
         proc = compile_and_run_c_test(
             HARNESS_C,
-            sources=[SHOWROOM_DIR / "showroom_protocol.c"],
-            include_dirs=[SHOWROOM_DIR],
+            sources=[SHOWROOM_DIR / "showroom_protocol.c", PAGES_DIR / "page_showroom_text.c"],
+            include_dirs=[SHOWROOM_DIR, PAGES_DIR],
             ldflags=["-lm"],
             binary_name="test_showroom_protocol",
         )
         self.assertEqual(proc.returncode, 0)
+
+    def test_showroom_text_is_covered_by_the_cjk_fonts(self) -> None:
+        paths = [*PAGES_DIR.glob("page_showroom*.c"), SHOWROOM_DIR / "showroom_protocol.c",
+                 SHOWROOM_DIR / "runner_glyphs.txt"]
+        text = "".join(path.read_text(encoding="utf-8") for path in paths)
+        needed = {f"U+{ord(ch):04X}" for ch in text if "\u3000" <= ch <= "\u9fff" or ch >= "\uff00"}
+        for size in (18, 24):
+            font = (ROOT / "main" / "assets" / f"ui_font_zh{size}.c").read_text(encoding="utf-8")
+            self.assertFalse({cp for cp in needed if f"/* {cp} */" not in font})
 
 
 if __name__ == "__main__":

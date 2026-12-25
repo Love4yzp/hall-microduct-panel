@@ -55,7 +55,7 @@ app_main()
        nav_init()
        → indicator_display_view_init
        → indicator_ha_view_init (ha_config_view_init + ha_control_binding_init)
-       → pages_register_all (page_style_init + nav_register_pages: showroom, showroom_maint, wled)
+       → pages_register_all (page_style_init + nav_register_pages: showroom, wled, showroom_maint)
        → indicator_wifi_view_init (tile-0 status icon + Wi-Fi modal)
        → settings_view_init (gear button on tiles 0..nav_get_tile_count()-1 + settings modal)
   5. indicator_model_init()
@@ -240,15 +240,21 @@ the device. Stall policy is isolated in the host-testable
 
 ## Showroom and LED strip pages
 
-The default page table registers `showroom`, `showroom_maint`, and `wled`. The
+The default page table registers `showroom`, `wled`, and `showroom_maint`. The
 older `ha_data`, `ha_ctrl`, and `ha_mix` page sources remain in `main/pages/`
 but are not registered.
 
 The showroom READY view shows two independent rows, one for the protocol mode
-`light` (灯光检测) and one for `motion` (动作检测). Each row's availability comes
+`light` and one for `motion`, titled with the runner's own `modes[].label`. Each row's availability comes
 from that mode's `modes[].ok` and `modes[].msg` in the runner snapshot: an
 unavailable row shows the message and disables its own 开始 button, and a
 started row sends `SHOWROOM_CMD_START` with its own mode key.
+
+Failures show up as they happen: the panel also subscribes to `$P/step` and lists
+failed steps of the current run while it is RUNNING; the RESULT view then leads
+with the reason in plain Chinese (`pages/page_showroom_text.c`). The maintenance
+page holds raw device messages. A light box the runner reports as `disabled` is
+not shown anywhere, and the panel has no light box control.
 
 The LED strip page (`pages/page_wled.c`) drives both WLED nodes through
 their group topic using `wled/` on the shared MQTT client: power switch, 0-255 brightness slider, and

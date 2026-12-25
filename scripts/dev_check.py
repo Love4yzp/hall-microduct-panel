@@ -45,6 +45,8 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("Utility helpers", ["python3", "scripts/test_indicator_util.py"]),
     ("Sensor model parser & cache", ["python3", "scripts/test_sensor_model.py"]),
     ("Showroom protocol & tracker", ["python3", "scripts/test_showroom_protocol.py"]),
+    ("Showroom gamepad guide", ["python3", "scripts/test_showroom_guide.py"]),
+    ("Showroom judged photos", ["python3", "scripts/test_showroom_photo.py"]),
     ("WLED strip protocol & model", ["python3", "scripts/test_wled.py"]),
     ("RP2040 protocol constants", ["python3", "scripts/verify_rp2040_protocol.py"]),
     ("SDL2 simulator headless smoke", ["python3", "scripts/test_sim_smoke.py"]),

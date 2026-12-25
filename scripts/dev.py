@@ -50,14 +50,27 @@ SIM_SHOT_TARGETS: tuple[tuple[str, dict[str, str]], ...] = (
     ("showroom_ready.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready"}),
     ("showroom_ready_partial.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "ready_partial"}),
     ("showroom_motion.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion"}),
+    ("showroom_motion_pass.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_pass"}),
     ("showroom_motion_timeout.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_timeout"}),
+    ("showroom_motion_sit_timeout.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_sit_timeout"}),
+    ("showroom_motion_nophoto.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_nophoto"}),
+    ("showroom_motion_zoom.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "motion_pass", "SIM_SHOWROOM_ZOOM": "0"}),
     ("showroom_running.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running"}),
     ("showroom_aborting.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "aborting"}),
     ("showroom_result.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result"}),
+    ("showroom_running_fail.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "running_fail"}),
+    ("showroom_result_pass.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result_pass"}),
+    ("showroom_result_photos.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result_photo"}),
+    ("showroom_result_photos_missing.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result_nophoto"}),
+    ("showroom_result_photos_zoom.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result_photo", "SIM_SHOWROOM_ZOOM": "0"}),
+    ("showroom_result_many_reasons.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "result_many_reasons"}),
+    ("showroom_site_problem.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "site_problem"}),
+    ("showroom_device_error.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "device_error"}),
+    ("showroom_offline.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "offline"}),
     ("showroom_locked.png", {"SIM_TILE": "0", "SIM_SHOWROOM_STATE": "locked"}),
-    ("showroom_maint.png", {"SIM_TILE": "1", "SIM_SHOWROOM_STATE": "ready"}),
-    ("wled.png", {"SIM_TILE": "2"}),
-    ("wled_offline.png", {"SIM_TILE": "2", "SIM_WLED_STATE": "offline"}),
+    ("showroom_maint.png", {"SIM_TILE": "2", "SIM_SHOWROOM_STATE": "ready"}),
+    ("wled.png", {"SIM_TILE": "1"}),
+    ("wled_offline.png", {"SIM_TILE": "1", "SIM_WLED_STATE": "offline"}),
     ("settings.png", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
 )
 PYTHON_ENV_MISMATCH_MARKERS = (
@@ -390,10 +403,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_sim.add_argument("--clean", action="store_true", help="wipe sim build dir before configuring")
     p_sim.add_argument("--build-only", action="store_true", help="build simulator without launching it")
-    p_sim.add_argument("--tile", type=int, choices=(0, 1, 2), help="initial nav tile (0=showroom, 1=maint)")
+    p_sim.add_argument("--tile", type=int, choices=(0, 1, 2), help="initial nav tile (0=showroom, 1=wled, 2=maint)")
     p_sim.add_argument(
         "--showroom-state",
-        choices=("idle", "preflight", "ready", "running", "aborting", "result", "locked", "offline"),
+        choices=("idle", "preflight", "ready", "ready_partial", "running", "running_fail", "motion",
+                 "motion_pass", "motion_timeout", "motion_sit_timeout", "motion_nophoto",
+                 "aborting", "result", "result_pass", "result_photo",
+                 "result_nophoto", "result_many_reasons", "device_error", "site_problem", "locked", "offline"),
         help="initial showroom sample state JSON",
     )
     p_sim.add_argument("--settings", action="store_true", help="open Settings modal at startup")

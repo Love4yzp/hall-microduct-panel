@@ -84,6 +84,8 @@ set(UI_SOURCES
     ${FW_ROOT}/main/ha/ha_switch_sync.c
     ${FW_ROOT}/main/ha/ha_control_binding.c
     ${FW_ROOT}/main/showroom/showroom_protocol.c
+    ${FW_ROOT}/main/showroom/showroom_photo.c
+    ${FW_ROOT}/main/showroom/showroom_photo_jpeg.c
     ${FW_ROOT}/main/showroom/showroom_store.c
     ${FW_ROOT}/main/wled/wled_protocol.c
     ${FW_ROOT}/main/wifi/wifi_scan_ui_state.c
@@ -100,6 +102,7 @@ set(SIM_SOURCES
     lv_port_sim.c
     mock/mock_sensors.c
     mock/mock_showroom.c
+    assets/sim_test_photos.c
     mock/mock_wled.c
 )
 
@@ -118,6 +121,8 @@ target_include_directories(sensecap_sim PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/stubs
     # 2. lv_conf.h lives here (picked up by LVGL via LV_CONF_PATH)
     ${CMAKE_CURRENT_SOURCE_DIR}
+    # Simulator's own generated test photos
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets
     # 3. Firmware source tree — view_data_types.h, view_event.h, etc.
     ${FW_ROOT}/main
     ${FW_ROOT}/main/view_event
@@ -151,6 +156,9 @@ target_link_libraries(sensecap_sim PRIVATE
 target_compile_options(sensecap_sim PRIVATE
     ${SDL2_CFLAGS_OTHER}
     -Wall
+    # showroom_photo_jpeg.c includes LVGL's bundled TJpgDec, which the simulator
+    # build does not expose on its public include path.
+    -I${LVGL_DIR}/src
     -Wno-unused-function
     -Wno-unused-variable
     -Wno-unused-parameter

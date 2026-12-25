@@ -162,6 +162,10 @@ struct view_data_showroom_state {
     uint32_t revision;
 };
 
+struct view_data_showroom_photo {
+    uint32_t revision;
+};
+
 struct view_data_showroom_cmd {
     uint8_t kind;
     char    mode[24];
@@ -231,6 +235,7 @@ enum view_event_id {
     VIEW_EVENT_HA_SWITCH_SET,            // struct view_data_ha_switch_data; keyed state
     VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT, // struct view_data_ha_switch_publish_result; command result
     VIEW_EVENT_SHOWROOM_STATE,           // struct view_data_showroom_state; state
+    VIEW_EVENT_SHOWROOM_PHOTO,           // struct view_data_showroom_photo; state
     VIEW_EVENT_SHOWROOM_CMD,             // struct view_data_showroom_cmd; command
     VIEW_EVENT_WLED_STATE,               // struct view_data_wled_state; state
     VIEW_EVENT_WLED_CMD,                 // struct view_data_wled_cmd; command

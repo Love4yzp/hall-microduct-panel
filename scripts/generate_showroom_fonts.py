@@ -7,6 +7,7 @@ Extracts required glyphs from (all inside this repository):
      `showroom-runner glyphs` and passed in via --runner-glyphs; see
      microduck-factory-qa tools/showroom/PROTOCOL.md section 9.
   2. Panel UI strings     (explicit showroom UI vocabulary, main/pages/page_showroom*.c,
+     main/showroom/showroom_protocol.c notices,
      main/pages/page_wled.c, main/wled/wled_presets.h)
   3. Printable ASCII      (0x20-0x7E)
 
@@ -48,13 +49,13 @@ PANEL_UI_STRINGS = """
 鸭子 鸭子连接 脚本 产测脚本 相机A 相机B 灯箱 电量 电池 电压
 正在自检 正在复位 请稍候 正在连接 等待控制器状态
 请选择演示模式 当前模式 预计 约 秒 分 用时 耗时 进度 阶段 步骤
-通过 未通过 未判定 设备异常 已中止 全部通过 异常项 失败项 共项
+通过 未通过 没测成 设备异常 已中止 全部通过 异常项 失败项 共项
 请联系技术人员 连续系统性失败 请进入维护页解除锁定
 控制器离线 请检查网络或控制器服务 控制器未响应 请稍后重试 命令被拒绝 控制器忙碌
 鸭子复位 灯箱开 灯箱关 灯箱控制 解除锁定 在线 离线 已连接 未连接
 大屏地址 扫码查看详情 维护功能 滑动返回主演示页
 未知状态 准备 正面灯 侧面灯 左侧灯 右侧灯 动作 灯光 摄像头
-·…：（）—，。、！？/+-×✓✕●○
+·…：（）「」—，。、！？/+-×✓✕●○
 """
 
 C_RENDERER_SOURCE = r"""
@@ -360,6 +361,7 @@ def extract_panel_page_chars(pages_dir: Path) -> set[str]:
     sources = [
         *sorted(pages_dir.glob("page_showroom*.[ch]")),
         pages_dir / "page_wled.c",
+        PANEL_ROOT / "main" / "showroom" / "showroom_protocol.c",
         PANEL_ROOT / "main" / "wled" / "wled_presets.h",
     ]
     for path in sources:
@@ -432,6 +434,7 @@ def main() -> int:
     targets = (
         (18, "ui_font_zh18", ASSETS_DIR / "ui_font_zh18.c"),
         (24, "ui_font_zh24", ASSETS_DIR / "ui_font_zh24.c"),
+        (32, "ui_font_zh32", ASSETS_DIR / "ui_font_zh32.c"),
     )
 
     with tempfile.TemporaryDirectory(prefix="showroom_font_") as tmp:

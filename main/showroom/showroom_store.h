@@ -24,6 +24,8 @@ bool showroom_store_get_snapshot(struct showroom_snapshot *out_snap);
 struct showroom_snapshot *showroom_snapshot_alloc(void);
 void showroom_snapshot_free(struct showroom_snapshot *snap);
 uint32_t showroom_store_publish(const struct showroom_snapshot *snap);
+/* Call periodically: repeats the latest VIEW_EVENT_SHOWROOM_STATE if it was dropped. */
+void showroom_store_retry_announce(void);
 
 #ifdef __cplusplus
 }

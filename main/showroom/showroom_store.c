@@ -3,6 +3,7 @@
 #include "view_data_types.h"
 #include "view_event.h"
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,7 @@ static SemaphoreHandle_t s_lock = NULL;
 
 static struct showroom_snapshot s_snapshot;
 static uint32_t s_revision = 0;
+static atomic_bool s_announce_pending;
 static bool s_initialized = false;
 
 static void store_lock(void)
@@ -77,6 +79,31 @@ bool showroom_store_get_snapshot(struct showroom_snapshot *out_snap)
     return true;
 }
 
+/* Pages repaint only on this event, so one that was dropped must be sent again. */
+static void announce(uint32_t revision)
+{
+    struct view_data_showroom_state evt = {
+        .revision = revision,
+    };
+    view_event_delivery_t delivery =
+        view_event_publish_state(VIEW_EVENT_SHOWROOM_STATE, &evt, sizeof(evt));
+    if (delivery != VIEW_EVENT_DELIVERY_ENQUEUED &&
+        delivery != VIEW_EVENT_DELIVERY_COALESCED) {
+        atomic_store(&s_announce_pending, true);
+    }
+}
+
+void showroom_store_retry_announce(void)
+{
+    if (!atomic_exchange(&s_announce_pending, false)) {
+        return;
+    }
+    store_lock();
+    uint32_t rev = s_revision;
+    store_unlock();
+    announce(rev);
+}
+
 uint32_t showroom_store_publish(const struct showroom_snapshot *snap)
 {
     if (snap == NULL) {
@@ -91,10 +118,7 @@ uint32_t showroom_store_publish(const struct showroom_snapshot *snap)
     uint32_t rev = s_revision;
     store_unlock();
 
-    struct view_data_showroom_state evt = {
-        .revision = rev,
-    };
-    (void)view_event_publish_state(VIEW_EVENT_SHOWROOM_STATE, &evt, sizeof(evt));
+    announce(rev);
     return rev;
 }
 
