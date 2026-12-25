@@ -363,6 +363,13 @@ def extract_panel_page_chars(pages_dir: Path) -> set[str]:
         pages_dir / "page_wled.c",
         PANEL_ROOT / "main" / "showroom" / "showroom_protocol.c",
         PANEL_ROOT / "main" / "wled" / "wled_presets.h",
+        *sorted((PANEL_ROOT / "main" / "i18n").glob("*.def")),
+        *sorted((PANEL_ROOT / "main" / "i18n").glob("*.[ch]")),
+        PANEL_ROOT / "main" / "settings" / "settings_view.c",
+        PANEL_ROOT / "main" / "display" / "display_view.c",
+        PANEL_ROOT / "main" / "wifi" / "wifi_view.c",
+        PANEL_ROOT / "main" / "wifi" / "wifi_connect_screen.c",
+        PANEL_ROOT / "main" / "ha" / "ha_config.c",
     ]
     for path in sources:
         for ch in path.read_text(encoding="utf-8"):
