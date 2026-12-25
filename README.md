@@ -109,7 +109,7 @@ Gamepad button names for Motion live in
 mirror confirmed entries in
 [`docs/showroom-pad-keys.json`](docs/showroom-pad-keys.json).
 
-### Highlights from PR #6
+### Key behavior
 
 - **Judged photos on the result screen:** Light runs display `qa_lamp_on` and
   `qa_lamp_off` frames with the yellow lamp ring and cyan head ROI box drawn in
@@ -119,8 +119,8 @@ mirror confirmed entries in
 - **No stale photo substitution:** Starting a new run clears stored photos.
   Missing or dropped photos are explicitly labeled as not received rather than
   falling back to an older round.
-- **Larger, cleaner layout:** Added 32 px CJK subset font
-  (`main/assets/ui_font_zh32.c`) and reorganized the running and result screens
+- **Readable at a distance:** Uses a 32 px CJK subset font
+  (`main/assets/ui_font_zh32.c`) and a large layout for the running and result screens
   so prompts and photos are easier to read from across a booth.
 - **Weak Wi-Fi & MQTT resilience:** All-channel scan selects the strongest AP
   by signal (migrating previously saved configs too), reports real RSSI,
@@ -417,7 +417,7 @@ and [`main/ha/README.md`](main/ha/README.md) for details.
 
 | Component | Version / Source |
 | --- | --- |
-| ESP32-S3 firmware | Git-described from `v[0-9]*` tags (`0.0.0-dev` fallback); latest tag `v0.3.0` |
+| ESP32-S3 firmware | Git-described from `v[0-9]*` tags (`0.0.0-dev` fallback) |
 | RP2040 firmware | PlatformIO board `seeed_indicator_rp2040` (`platform-raspberrypi` pinned to `5d4561a05e3b212660ac6fdd3fbfb328d1988aa1`; no release version constant in `rp2040/`) |
 | ESP-IDF | `5.5.6` (`main/idf_component.yml`) |
 | LVGL | `9.6.0~1` (`main/idf_component.yml`) |
