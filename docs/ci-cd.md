@@ -8,8 +8,8 @@ verification and release pipeline.
 | Trigger | Host checks | ESP32-S3 build | RP2040 build | Automatic tag | GitHub release |
 | --- | --- | --- | --- | --- | --- |
 | Pull request to `main` | Yes | Yes | Yes | No | No |
-| Push to `main` | Yes | Yes | Yes | After all three jobs succeed | No; the new tag starts a separate run |
-| Push tag matching `v*` | Yes | Yes | Yes | No | Yes |
+| Push to `main` | Yes | Yes | Yes | After all three jobs succeed | No; the new tag does not start a run |
+| Push tag matching `v*` (by a person, not by `auto-tag`) | Yes | Yes | Yes | No | Yes |
 | Manual dispatch | Yes | Yes | Yes | No | Only when dispatched from a `v*` tag |
 
 New commits cancel older in-progress runs for the same branch. Tag builds are
@@ -63,9 +63,8 @@ push also protects against a concurrent creator. Re-running therefore cannot
 move an existing tag or create a duplicate.
 
 The local tests exercise version calculation in temporary Git repositories and
-check the workflow definition. The GitHub-hosted automatic tag path has not yet
-been observed end to end; verify its first post-merge `main` run before treating
-that automation as operationally proven.
+check the workflow definition. On GitHub, the `auto-tag` job has created and
+pushed `v0.3.0` after a merge to `main`; no release followed (see below).
 
 ## Firmware version source
 
@@ -84,10 +83,16 @@ constant.
 
 ## Release process
 
-A newly pushed automatic tag triggers this same workflow. Its tag build creates
-fresh firmware artifacts, and the existing `release` job remains the only
-GitHub Release publisher. It downloads the exact firmware produced by that tag
-build and publishes:
+Automatic tags do not publish a release. `auto-tag` pushes with the workflow's
+`GITHUB_TOKEN`, and GitHub does not start new workflow runs for such pushes.
+Dispatch the workflow manually from the tag to publish it:
+
+```bash
+gh workflow run firmware.yml --ref vX.Y.Z
+```
+
+That run builds fresh firmware artifacts, and the `release` job, the only
+GitHub Release publisher, downloads exactly those artifacts and publishes:
 
 - an ESP32-S3 archive;
 - an RP2040 archive;
@@ -95,10 +100,8 @@ build and publishes:
 - `manifest.json`;
 - `SHA256SUMS`.
 
-To publish an existing `v*` tag manually, dispatch `firmware.yml` from that tag,
-for example with `gh workflow run firmware.yml --ref vX.Y.Z`. Alternatively,
-re-run the tag's existing workflow from GitHub Actions. Re-running updates
-existing release assets with `--clobber` instead of creating duplicate releases.
+Dispatching again for the same tag updates existing release assets with
+`--clobber` instead of creating duplicate releases.
 
 ## Main protection
 
