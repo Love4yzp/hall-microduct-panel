@@ -11,6 +11,10 @@ int indicator_model_init(void) {
 	#error "Please inplement storage model"
 #endif
 
+#ifdef I18N_MODEL_H
+	i18n_model_init();
+#endif
+
 #ifdef BTN_H
 	indicator_btn_init();
 #endif

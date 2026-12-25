@@ -5,6 +5,8 @@
 
 #include "storage_nvs.h"
 
+#include "i18n_model.h"
+
 #include "btn.h"
 
 #include "display.h"

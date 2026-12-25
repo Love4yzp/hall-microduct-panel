@@ -1070,6 +1070,8 @@ enum showroom_parse_result showroom_parse_state_json(
     next->runner_online = snap->runner_online;
     next->offline_overlay = snap->offline_overlay;
     next->cmd_timeout = snap->cmd_timeout;
+    next->notice_kind = snap->notice_kind;
+    memcpy(next->notice_code, snap->notice_code, sizeof(next->notice_code));
     memcpy(next->notice_msg, snap->notice_msg, sizeof(next->notice_msg));
 
     if (next->has_result) {
@@ -1555,25 +1557,39 @@ enum showroom_parse_result showroom_tracker_on_ack(
         tracker->snap.cmd_timeout = false;
         tracker->notice_since_ms = 0;
         if (ack.ok || strcmp(ack.code, "REJECTED_STATE") == 0) {
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_NONE;
+            tracker->snap.notice_code[0] = '\0';
             tracker->snap.notice_msg[0] = '\0';
         } else if (strcmp(ack.code, "BUSY") == 0) {
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_BUSY;
+            tracker->snap.notice_code[0] = '\0';
             snprintf(
                 tracker->snap.notice_msg,
                 sizeof(tracker->snap.notice_msg),
                 "控制器忙碌，请稍后重试");
         } else if (strcmp(ack.code, "MODE_UNAVAILABLE") == 0) {
             /* ack.msg carries raw device errors; the row and maintenance page explain them */
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_MODE_UNAVAILABLE;
+            tracker->snap.notice_code[0] = '\0';
             snprintf(
                 tracker->snap.notice_msg,
                 sizeof(tracker->snap.notice_msg),
                 "设备异常，这一项暂时不能开始");
         } else if (ack.msg[0] != '\0') {
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_RAW_MSG;
+            tracker->snap.notice_code[0] = '\0';
             snprintf(
                 tracker->snap.notice_msg,
                 sizeof(tracker->snap.notice_msg),
                 "%s",
                 ack.msg);
         } else {
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_REJECTED_CODE;
+            snprintf(
+                tracker->snap.notice_code,
+                sizeof(tracker->snap.notice_code),
+                "%s",
+                ack.code);
             snprintf(
                 tracker->snap.notice_msg,
                 sizeof(tracker->snap.notice_msg),
@@ -1606,6 +1622,8 @@ int showroom_tracker_prepare_cmd(
     snprintf(tracker->pending_cmd_id, sizeof(tracker->pending_cmd_id), "%s", cmd_id);
     tracker->pending_cmd_ms = now_ms;
     tracker->snap.cmd_timeout = false;
+    tracker->snap.notice_kind = SHOWROOM_NOTICE_NONE;
+    tracker->snap.notice_code[0] = '\0';
     tracker->snap.notice_msg[0] = '\0';
     return n;
 }
@@ -1617,6 +1635,8 @@ void showroom_tracker_cmd_not_sent(struct showroom_tracker *tracker)
     }
     tracker->pending_ack = false;
     tracker->notice_since_ms = 0;
+    tracker->snap.notice_kind = SHOWROOM_NOTICE_CMD_NOT_SENT;
+    tracker->snap.notice_code[0] = '\0';
     snprintf(
         tracker->snap.notice_msg,
         sizeof(tracker->snap.notice_msg),
@@ -1630,10 +1650,13 @@ bool showroom_tracker_tick(struct showroom_tracker *tracker, uint64_t now_ms)
     }
     bool changed = false;
 
-    if (tracker->snap.notice_msg[0] != '\0') {
+    if (tracker->snap.notice_msg[0] != '\0' ||
+        tracker->snap.notice_kind != SHOWROOM_NOTICE_NONE) {
         if (tracker->notice_since_ms == 0) {
             tracker->notice_since_ms = now_ms;
         } else if (now_ms - tracker->notice_since_ms >= SHOWROOM_NOTICE_MS) {
+            tracker->snap.notice_kind = SHOWROOM_NOTICE_NONE;
+            tracker->snap.notice_code[0] = '\0';
             tracker->snap.notice_msg[0] = '\0';
             tracker->snap.cmd_timeout = false;
             changed = true;
@@ -1646,6 +1669,8 @@ bool showroom_tracker_tick(struct showroom_tracker *tracker, uint64_t now_ms)
         tracker->pending_ack = false;
         tracker->snap.cmd_timeout = true;
         tracker->notice_since_ms = now_ms;
+        tracker->snap.notice_kind = SHOWROOM_NOTICE_ACK_TIMEOUT;
+        tracker->snap.notice_code[0] = '\0';
         snprintf(
             tracker->snap.notice_msg,
             sizeof(tracker->snap.notice_msg),

@@ -44,6 +44,16 @@ enum showroom_light_state {
     SHOWROOM_LIGHT_ON,
 };
 
+enum showroom_notice_kind {
+    SHOWROOM_NOTICE_NONE = 0,
+    SHOWROOM_NOTICE_BUSY,
+    SHOWROOM_NOTICE_MODE_UNAVAILABLE,
+    SHOWROOM_NOTICE_CMD_NOT_SENT,
+    SHOWROOM_NOTICE_ACK_TIMEOUT,
+    SHOWROOM_NOTICE_REJECTED_CODE,
+    SHOWROOM_NOTICE_RAW_MSG,
+};
+
 enum showroom_cmd_kind {
     SHOWROOM_CMD_PREFLIGHT = 0,
     SHOWROOM_CMD_START,
@@ -165,6 +175,8 @@ struct showroom_snapshot {
     bool offline_overlay;
     enum showroom_light_state light_state;
     bool cmd_timeout;
+    uint8_t notice_kind; /* enum showroom_notice_kind */
+    char notice_code[24];
     char notice_msg[96];
 };
 
