@@ -81,3 +81,13 @@ CONFIG_LV_USE_QRCODE=y
 # setmqttca, else the public certificate bundle).
 CONFIG_ESP_TLS_INSECURE=y
 CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY=y
+
+# Judged photos ($P/photo) are baseline JPEG; decode them with LVGL's bundled
+# TJpgDec (main/showroom/showroom_photo_jpeg.c).
+CONFIG_LV_USE_TJPGD=y
+
+# MQTT over a weak Wi-Fi link: with the 1 s default, one lost packet in the
+# middle of a message drops the whole connection. The poll still wakes as soon
+# as data arrives, so a longer limit does not slow anything down.
+CONFIG_MQTT_USE_CUSTOM_CONFIG=y
+CONFIG_MQTT_POLL_READ_TIMEOUT_MS=5000
