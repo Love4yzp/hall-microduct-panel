@@ -345,8 +345,11 @@ class WifiIpViewContractTests(unittest.TestCase):
             r"(?:->|\.)\s*ip\b",
             "settings_view.c must consume view_data_wifi_st.ip",
         )
-        self.assertIn('"IP: not connected"', raw)
-        self.assertRegex(raw, r'"IP:\s*%[^"]*s"')
+        self.assertIn("I18N_SETTINGS_IP_DISCONNECTED", raw)
+        self.assertIn("I18N_SETTINGS_IP_FMT", raw)
+        i18n_def = (ROOT / "main/i18n/i18n_strings.def").read_text(encoding="utf-8")
+        self.assertIn('"IP: not connected"', i18n_def)
+        self.assertRegex(i18n_def, r'"IP:\s*%[^"]*s"')
 
     def test_view_data_wifi_st_and_wifi_model_ip_lifecycle(self) -> None:
         types_code = mask_c_non_code(VIEW_DATA_TYPES.read_text(encoding="utf-8"))
