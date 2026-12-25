@@ -94,6 +94,8 @@ static void on_lang_set(
     }
     enum app_lang lang = (enum app_lang)raw;
     if (lang == i18n_get_lang()) {
+        /* Selecting the active language again redraws views that missed the event. */
+        publish_lang(lang);
         return;
     }
     if (!i18n_set_lang(lang)) {
