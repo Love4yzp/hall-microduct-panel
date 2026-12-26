@@ -2,6 +2,7 @@
 
 #include "esp_log.h"
 #include "ha_control_binding.h"
+#include "i18n.h"
 #include "page_style.h"
 
 #include <stdbool.h>
@@ -214,7 +215,7 @@ void page_ha_ctrl_create(lv_obj_t *tile)
         return;
     }
 
-    lv_obj_t *content = page_create_shell(tile, "HA Control");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_HA_CTRL_PAGE_TITLE));
     if (content == NULL) {
         return;
     }

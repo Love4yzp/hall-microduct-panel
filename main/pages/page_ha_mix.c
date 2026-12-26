@@ -3,6 +3,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "ha_control_binding.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "page_style.h"
 #include "view_data.h"
@@ -176,13 +177,13 @@ static void _on_sensor_data(
 
     if (p_data->sensor_type == SHT41_SENSOR_TEMP) {
         if (p_data->value < 0) {
-            snprintf(buf, sizeof(buf), "N/A");
+            snprintf(buf, sizeof(buf), "%s", i18n_str(I18N_HA_NA));
         } else {
             snprintf(buf, sizeof(buf), "%.1f", p_data->value);
         }
     } else if (p_data->sensor_type == SHT41_SENSOR_HUMIDITY) {
         if (p_data->value < 0) {
-            snprintf(buf, sizeof(buf), "N/A");
+            snprintf(buf, sizeof(buf), "%s", i18n_str(I18N_HA_NA));
         } else {
             snprintf(buf, sizeof(buf), "%.0f", p_data->value);
         }
@@ -210,7 +211,7 @@ void page_ha_mix_create(lv_obj_t *tile)
     s_temp_label = NULL;
     s_hum_label = NULL;
 
-    lv_obj_t *content = page_create_shell(tile, "Home Assistant");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_HA_MIX_PAGE_TITLE));
     if (content == NULL) {
         return;
     }
@@ -226,9 +227,9 @@ void page_ha_mix_create(lv_obj_t *tile)
      * to VIEW_EVENT_HA_SENSOR if you want remote MQTT sensor values to override them.
      */
     _create_mix_sensor_card(content, 0, &ui_img_ic_temp_png,
-                            "Temp", "°C", UI_COLOR_TEMP, &s_temp_label);
+                            i18n_str(I18N_HA_TEMP), "°C", UI_COLOR_TEMP, &s_temp_label);
     _create_mix_sensor_card(content, 1, &ui_img_ic_hum_png,
-                            "Humidity", "%", UI_COLOR_HUM, &s_hum_label);
+                            i18n_str(I18N_HA_HUMIDITY), "%", UI_COLOR_HUM, &s_hum_label);
 
     _create_large_toggle(content, 0, 0, 1, 2,
                          &ui_img_ic_switch2_on_png, &ui_img_ic_switch2_off_png);

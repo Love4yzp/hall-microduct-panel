@@ -82,7 +82,7 @@ class UiGeometryTests(unittest.TestCase):
         self.assertIn("view_event_subscribe", settings_text)
         self.assertIn("static lv_obj_t *s_settings_ip_label = NULL;", settings_text)
         self.assertIn("settings_refresh_ip_label();", settings_text)
-        self.assertIn('"IP: not connected"', settings_text)
+        self.assertIn("I18N_SETTINGS_IP_DISCONNECTED", settings_text)
 
         post_screen_start = settings_text.index("static bool settings_post_screen")
         post_screen_end = settings_text.index("static void settings_open_wifi")
@@ -106,11 +106,12 @@ class UiGeometryTests(unittest.TestCase):
         self.assertIn("lv_obj_move_foreground(s_wifi_modal)", text)
         self.assertIn("lv_obj_add_flag(s_wifi_modal, LV_OBJ_FLAG_CLICKABLE)", text)
         self.assertIn("LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE", text)
-        self.assertIn("lv_obj_set_size(back, 100, 50)", text)
+        self.assertIn("lv_obj_set_size(back, 108, 50)", text)
         self.assertIn("lv_obj_set_pos(back, 10, 17)", text)
         self.assertIn("lv_obj_set_style_bg_opa(back, LV_OPA_TRANSP", text)
         self.assertIn("LV_STATE_PRESSED", text)
-        self.assertIn('lv_label_set_text(back_label, LV_SYMBOL_LEFT " Back")', text)
+        self.assertIn("lv_label_set_text(back_icon, LV_SYMBOL_LEFT)", text)
+        self.assertIn("I18N_COMMON_BACK", text)
 
     def test_wifi_back_during_scan_uses_generation_safe_state(self) -> None:
         text = WIFI_VIEW.read_text()

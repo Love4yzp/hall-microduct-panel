@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-/* Chinese copy for protocol values, shared by the showroom pages. */
+/* Localized copy for protocol values, shared by the showroom pages. */
 
 const char *showroom_state_text(enum showroom_state_kind state);
 
@@ -27,10 +27,14 @@ void showroom_format_reason(
  */
 bool showroom_needs_site_check(const struct showroom_snapshot *snap);
 
-/* Turns "cam_a(status http=0), duck(...)" into "相机A、灯光鸭子异常". */
+/* Formats raw device problem strings for the active language. */
 void showroom_format_device_problem(const char *msg, char *buf, size_t size);
 
-/* Mode name without the runner's " · 不可用" suffix. */
+/* Formats the current runner notice bar for the active language. */
+void showroom_format_notice(
+    const struct showroom_snapshot *snap, char *buf, size_t size);
+
+/* Mode name translated in English (or runner label in Chinese) without unavailable suffix. */
 void showroom_format_mode_name(
     const struct showroom_snapshot *snap, const char *mode, char *buf, size_t size);
 

@@ -484,6 +484,7 @@ class WledTests(unittest.TestCase):
     def test_page_text_is_covered_by_the_cjk_fonts(self) -> None:
         text = (MAIN / "pages" / "page_wled.c").read_text(encoding="utf-8")
         text += (WLED_DIR / "wled_presets.h").read_text(encoding="utf-8")
+        text += (MAIN / "i18n" / "i18n_strings.def").read_text(encoding="utf-8")
         needed = {f"U+{ord(ch):04X}" for ch in text if ord(ch) >= 0x80}
         for size in (18, 24):
             font = (MAIN / "assets" / f"ui_font_zh{size}.c").read_text(encoding="utf-8")

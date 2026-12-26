@@ -437,11 +437,15 @@ class PhotoTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
 
     def test_d7_missing_photo_is_said_plainly(self):
-        self.assertIn("照片未收到", (ROOT / "main/pages/page_showroom.c").read_text(encoding="utf-8"))
+        self.assertIn("I18N_SR_PHOTO_MISSING", (ROOT / "main/pages/page_showroom.c").read_text(encoding="utf-8"))
+        i18n_def = (ROOT / "main/i18n/i18n_strings.def").read_text(encoding="utf-8")
+        self.assertIn("照片未收到", i18n_def)
+        self.assertIn("Photo missing", i18n_def)
 
     def test_d9_home_page_shows_no_old_result(self):
         page = (ROOT / "main/pages/page_showroom.c").read_text(encoding="utf-8")
-        self.assertIsNone(re.search(r'"上次', page))
+        i18n_def = (ROOT / "main/i18n/i18n_strings.def").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r'"上次', page + i18n_def))
 
     def test_jpeg_decode_preserves_rgb_channel_order(self):
         tjpgd = ROOT / "managed_components/lvgl__lvgl/src/libs/tjpgd/tjpgd.c"

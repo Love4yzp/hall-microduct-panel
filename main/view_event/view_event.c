@@ -95,6 +95,8 @@ static const struct view_event_descriptor s_descriptors[VIEW_EVENT_ALL] = {
     [VIEW_EVENT_SHOWROOM_CMD] = COMMAND(struct view_data_showroom_cmd),
     [VIEW_EVENT_WLED_STATE] = STATE(struct view_data_wled_state),
     [VIEW_EVENT_WLED_CMD] = COMMAND(struct view_data_wled_cmd),
+    [VIEW_EVENT_LANG_SET] = COMMAND(uint8_t),
+    [VIEW_EVENT_LANG_CHANGED] = STATE(uint8_t),
 };
 
 #undef COMMAND

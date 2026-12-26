@@ -72,6 +72,10 @@ SIM_SHOT_TARGETS: tuple[tuple[str, dict[str, str]], ...] = (
     ("wled.png", {"SIM_TILE": "1"}),
     ("wled_offline.png", {"SIM_TILE": "1", "SIM_WLED_STATE": "offline"}),
     ("settings.png", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "ready"}),
+    ("settings_locked.png", {"SIM_OPEN_SETTINGS": "1", "SIM_SHOWROOM_STATE": "running"}),
+    ("display.png", {"SIM_OPEN_DISPLAY": "1", "SIM_SHOWROOM_STATE": "ready"}),
+    ("wifi.png", {"SIM_OPEN_WIFI": "1", "SIM_SHOWROOM_STATE": "ready"}),
+    ("mqtt.png", {"SIM_OPEN_MQTT": "1", "SIM_SHOWROOM_STATE": "ready"}),
 )
 PYTHON_ENV_MISMATCH_MARKERS = (
     "is currently active in the environment while the project was configured with",
@@ -298,6 +302,8 @@ def cmd_sim(args: argparse.Namespace) -> int:
         env["SIM_SHOWROOM_STATE"] = str(args.showroom_state)
     if args.settings:
         env["SIM_OPEN_SETTINGS"] = "1"
+    if getattr(args, "lang", None):
+        env["SIM_LANG"] = str(args.lang)
 
     binary = sim_binary_path(build_dir)
     print(f"$ {binary}", flush=True)
@@ -314,6 +320,7 @@ def cmd_sim_shot(args: argparse.Namespace) -> int:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     binary = sim_binary_path(build_dir)
+    shot_lang = getattr(args, "lang", None)
 
     for filename, extra_env in SIM_SHOT_TARGETS:
         shot_path = output_dir / filename
@@ -321,14 +328,20 @@ def cmd_sim_shot(args: argparse.Namespace) -> int:
         env.pop("SIM_TILE", None)
         env.pop("SIM_SHOWROOM_STATE", None)
         env.pop("SIM_OPEN_SETTINGS", None)
+        env.pop("SIM_OPEN_DISPLAY", None)
+        env.pop("SIM_OPEN_WIFI", None)
+        env.pop("SIM_OPEN_MQTT", None)
         env.pop("SIM_SCREENSHOT_LAYER", None)
         env["SDL_VIDEODRIVER"] = "dummy"
         env["SIM_SCREENSHOT"] = str(shot_path)
+        if shot_lang:
+            env["SIM_LANG"] = str(shot_lang)
         env.update(extra_env)
 
+        lang_desc = f" SIM_LANG={env['SIM_LANG']}" if "SIM_LANG" in env else ""
         env_desc = " ".join(f"{k}={v}" for k, v in extra_env.items())
         print(
-            f"$ SDL_VIDEODRIVER=dummy {env_desc} SIM_SCREENSHOT={shot_path} {binary}",
+            f"$ SDL_VIDEODRIVER=dummy{lang_desc} {env_desc} SIM_SCREENSHOT={shot_path} {binary}",
             flush=True,
         )
         rc = subprocess.run([str(binary)], cwd=ROOT, env=env).returncode
@@ -413,6 +426,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="initial showroom sample state JSON",
     )
     p_sim.add_argument("--settings", action="store_true", help="open Settings modal at startup")
+    p_sim.add_argument("--lang", choices=("zh", "en"), help="initial UI language (default: zh)")
     p_sim.set_defaults(func=cmd_sim, ensure=ensure_sim)
 
     p_sim_shot = sub.add_parser(
@@ -432,6 +446,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="path to an existing LVGL 9.6.0 checkout (default: managed_components/lvgl__lvgl if present)",
     )
     p_sim_shot.add_argument("--clean", action="store_true", help="wipe sim build dir before configuring")
+    p_sim_shot.add_argument("--lang", choices=("zh", "en"), help="override SIM_LANG for all captures")
     p_sim_shot.set_defaults(func=cmd_sim_shot, ensure=ensure_sim)
 
     sub.add_parser("help", help="show this help message and exit")

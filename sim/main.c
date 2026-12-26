@@ -14,8 +14,11 @@
 #include "view_event.h"
 
 /* View init functions — called directly instead of via indicator_view.c */
+#include "i18n/i18n.h"
+#include "i18n/i18n_model.h"
 #include "nav/nav.h"
 #include "display/display_view.h"
+#include "ha/ha_config.h"
 #include "ha/ha_control_binding.h"
 #include "pages/pages.h"
 #include "settings/settings_view.h"
@@ -67,6 +70,31 @@ static void apply_sim_tile_env(void)
     printf("[sim] jumped to tile %ld\n", tile_idx);
 }
 
+static bool env_enabled(const char *name)
+{
+    const char *v = getenv(name);
+    return v && *v && strcmp(v, "0") != 0;
+}
+
+static void inject_synthetic_wifi_list(void)
+{
+    struct view_data_wifi_list list;
+    memset(&list, 0, sizeof(list));
+    list.scan_generation = 1;
+    list.is_connect = true;
+    snprintf(list.connect.ssid, sizeof(list.connect.ssid), "Showroom-Demo-WiFi");
+    list.connect.auth_mode = true;
+    list.connect.rssi = -52;
+    list.cnt = 2;
+    snprintf(list.aps[0].ssid, sizeof(list.aps[0].ssid), "Lab-Test-2.4G");
+    list.aps[0].auth_mode = true;
+    list.aps[0].rssi = -64;
+    snprintf(list.aps[1].ssid, sizeof(list.aps[1].ssid), "Visitor-Open");
+    list.aps[1].auth_mode = false;
+    list.aps[1].rssi = -78;
+    (void)view_event_post_command(VIEW_EVENT_WIFI_LIST, &list, sizeof(list));
+}
+
 int main(void)
 {
     printf("[sim] sensecap-indicator simulator starting\n");
@@ -86,26 +114,55 @@ int main(void)
         return 1;
     }
 
+    /* Optional initial language from SIM_LANG (zh/en). */
+    const char *sim_lang = getenv("SIM_LANG");
+    if (sim_lang && *sim_lang) {
+        enum app_lang parsed = APP_LANG_ZH;
+        if (i18n_parse_code(sim_lang, &parsed)) {
+            i18n_model_set_initial(parsed);
+            printf("[sim] language set to %s\n", i18n_lang_name(parsed));
+        } else {
+            fprintf(stderr, "[sim] ignoring invalid SIM_LANG='%s'\n", sim_lang);
+        }
+    }
+
     /* 3. Init view layer (hardware-free UI domains) */
     nav_init();
     indicator_display_view_init();
+    ha_config_view_init();
     ha_control_binding_init();
     pages_register_all();
     indicator_wifi_view_init();
     settings_view_init();
+    i18n_model_init();
 
     apply_sim_tile_env();
-
-    const char *open_settings = getenv("SIM_OPEN_SETTINGS");
-    if (open_settings && *open_settings && strcmp(open_settings, "0") != 0) {
-        settings_view_show();
-        printf("[sim] opened settings modal\n");
-    }
 
     /* 4. Start mock data injection */
     mock_sensors_start();
     mock_showroom_start();
     mock_wled_start();
+
+    if (env_enabled("SIM_OPEN_SETTINGS")) {
+        settings_view_show();
+        printf("[sim] opened settings modal\n");
+    }
+    if (env_enabled("SIM_OPEN_DISPLAY")) {
+        uint8_t s = (uint8_t)SCREEN_DISPLAY_MODAL;
+        (void)view_event_post_command(VIEW_EVENT_SCREEN_START, &s, sizeof(s));
+        printf("[sim] opened display modal\n");
+    }
+    if (env_enabled("SIM_OPEN_WIFI")) {
+        uint8_t s = (uint8_t)SCREEN_WIFI_CONFIG;
+        (void)view_event_post_command(VIEW_EVENT_SCREEN_START, &s, sizeof(s));
+        inject_synthetic_wifi_list();
+        printf("[sim] opened wifi modal\n");
+    }
+    if (env_enabled("SIM_OPEN_MQTT")) {
+        uint8_t s = (uint8_t)SCREEN_BROKER_MODAL;
+        (void)view_event_post_command(VIEW_EVENT_SCREEN_START, &s, sizeof(s));
+        printf("[sim] opened mqtt modal\n");
+    }
 
     /* SIM_SHOWROOM_ZOOM=<slot> opens a judged photo enlarged, as a tap would. */
     const char *zoom_slot = getenv("SIM_SHOWROOM_ZOOM");
@@ -114,6 +171,17 @@ int main(void)
         long idx = strtol(zoom_slot, &end, 10);
         if (end && *end == '\0' && idx >= 0 && idx < SHOWROOM_PHOTO_SLOT_COUNT) {
             showroom_ui_open_zoom(idx);
+        }
+    }
+
+    /* Optional post-load live switch via VIEW_EVENT_LANG_SET (for verification). */
+    const char *switch_lang = getenv("SIM_LANG_SWITCH_AFTER_LOAD");
+    if (switch_lang && *switch_lang) {
+        enum app_lang target = APP_LANG_ZH;
+        if (i18n_parse_code(switch_lang, &target)) {
+            uint8_t raw = (uint8_t)target;
+            (void)view_event_post_command(VIEW_EVENT_LANG_SET, &raw, sizeof(raw));
+            printf("[sim] requested live lang switch -> %s\n", i18n_lang_name(target));
         }
     }
 

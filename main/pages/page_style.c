@@ -1,4 +1,5 @@
 #include "page_style.h"
+#include "i18n.h"
 
 #include <stddef.h>
 
@@ -189,7 +190,7 @@ lv_obj_t *page_create_sensor_card(
         LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(val_row, 6, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    lv_obj_t *value_label = page_create_label(val_row, "N/A", UI_FONT_VALUE, accent);
+    lv_obj_t *value_label = page_create_label(val_row, i18n_str(I18N_HA_NA), UI_FONT_VALUE, accent);
     if (unit != NULL && unit[0] != '\0') {
         (void)page_create_label(val_row, unit, UI_FONT_UNIT, accent);
     }

@@ -29,6 +29,9 @@ void wifi_connect_screen_set_dismiss_cb(wifi_connect_screen_t *s,
                                         wifi_connect_dismiss_cb_t on_dismiss,
                                         void *user_data);
 
+/* Refresh localized labels on an open dialog. */
+void wifi_connect_screen_refresh_lang(wifi_connect_screen_t *s);
+
 /* Dismiss programmatically. The handle becomes invalid after this call; use
  * the dismiss callback to clear the owner's reference. */
 void wifi_connect_screen_dismiss(wifi_connect_screen_t *s);

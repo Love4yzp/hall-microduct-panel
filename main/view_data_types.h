@@ -239,6 +239,8 @@ enum view_event_id {
     VIEW_EVENT_SHOWROOM_CMD,             // struct view_data_showroom_cmd; command
     VIEW_EVENT_WLED_STATE,               // struct view_data_wled_state; state
     VIEW_EVENT_WLED_CMD,                 // struct view_data_wled_cmd; command
+    VIEW_EVENT_LANG_SET,                 // uint8_t enum app_lang; command
+    VIEW_EVENT_LANG_CHANGED,             // uint8_t enum app_lang; state
 
     VIEW_EVENT_ALL,
 };

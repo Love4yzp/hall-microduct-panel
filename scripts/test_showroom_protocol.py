@@ -12,6 +12,7 @@ from host_test_helper import compile_and_run_c_test
 ROOT = Path(__file__).resolve().parent.parent
 SHOWROOM_DIR = ROOT / "main" / "showroom"
 PAGES_DIR = ROOT / "main" / "pages"
+I18N_DIR = ROOT / "main" / "i18n"
 
 
 HARNESS_C = r"""
@@ -510,8 +511,12 @@ class ShowroomProtocolHostTests(unittest.TestCase):
     def test_showroom_protocol_c_unit_suite(self) -> None:
         proc = compile_and_run_c_test(
             HARNESS_C,
-            sources=[SHOWROOM_DIR / "showroom_protocol.c", PAGES_DIR / "page_showroom_text.c"],
-            include_dirs=[SHOWROOM_DIR, PAGES_DIR],
+            sources=[
+                SHOWROOM_DIR / "showroom_protocol.c",
+                PAGES_DIR / "page_showroom_text.c",
+                I18N_DIR / "i18n.c",
+            ],
+            include_dirs=[SHOWROOM_DIR, PAGES_DIR, I18N_DIR],
             ldflags=["-lm"],
             binary_name="test_showroom_protocol",
         )
@@ -519,7 +524,7 @@ class ShowroomProtocolHostTests(unittest.TestCase):
 
     def test_showroom_text_is_covered_by_the_cjk_fonts(self) -> None:
         paths = [*PAGES_DIR.glob("page_showroom*.c"), SHOWROOM_DIR / "showroom_protocol.c",
-                 SHOWROOM_DIR / "runner_glyphs.txt"]
+                 SHOWROOM_DIR / "runner_glyphs.txt", I18N_DIR / "i18n_strings.def"]
         text = "".join(path.read_text(encoding="utf-8") for path in paths)
         needed = {f"U+{ord(ch):04X}" for ch in text if "\u3000" <= ch <= "\u9fff" or ch >= "\uff00"}
         for size in (18, 24):

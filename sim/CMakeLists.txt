@@ -67,6 +67,7 @@ set(STUB_SOURCES
     stubs/display_model_stub.c
     stubs/sensor_model_stub.c
     stubs/indicator_util_stub.c
+    stubs/ha_mqtt_stub.c
 )
 
 # ── Firmware core & UI sources (hardware-free layers only) ───────────────────
@@ -78,9 +79,12 @@ file(GLOB PAGE_SOURCES CONFIGURE_DEPENDS "${FW_ROOT}/main/pages/*.c")
 
 set(UI_SOURCES
     ${FW_ROOT}/main/view_event/view_event.c
+    ${FW_ROOT}/main/i18n/i18n.c
+    ${FW_ROOT}/main/i18n/i18n_model.c
     ${FW_ROOT}/main/nav/nav.c
     ${FW_ROOT}/main/display/display_view.c
     ${FW_ROOT}/main/settings/settings_view.c
+    ${FW_ROOT}/main/ha/ha_config.c
     ${FW_ROOT}/main/ha/ha_switch_sync.c
     ${FW_ROOT}/main/ha/ha_control_binding.c
     ${FW_ROOT}/main/showroom/showroom_protocol.c
@@ -126,6 +130,7 @@ target_include_directories(sensecap_sim PRIVATE
     # 3. Firmware source tree — view_data_types.h, view_event.h, etc.
     ${FW_ROOT}/main
     ${FW_ROOT}/main/view_event
+    ${FW_ROOT}/main/i18n
     ${FW_ROOT}/main/nav
     ${FW_ROOT}/main/pages
     ${FW_ROOT}/main/ha
@@ -134,6 +139,7 @@ target_include_directories(sensecap_sim PRIVATE
     ${FW_ROOT}/main/sensor
     ${FW_ROOT}/main/display
     ${FW_ROOT}/main/settings
+    ${FW_ROOT}/main/storage
     ${FW_ROOT}/main/wifi
     ${FW_ROOT}/main/util
     ${FW_ROOT}/main/rp2040

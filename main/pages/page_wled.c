@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "page_style.h"
 #include "view_data_types.h"
@@ -17,14 +18,14 @@
 static const char *TAG = "page_wled";
 
 struct preset_def {
-    uint8_t     id;
-    const char *title;
-    const char *subtitle;
-    uint32_t    color;
+    uint8_t      id;
+    enum i18n_id title_id;
+    enum i18n_id subtitle_id;
+    uint32_t     color;
 };
 
 static const struct preset_def k_presets[] = {
-#define X(id, title, subtitle, color) {id, title, subtitle, color},
+#define X(id, title_id, subtitle_id, color) {id, title_id, subtitle_id, color},
     WLED_PRESET_LIST(X)
 #undef X
 };
@@ -44,12 +45,16 @@ _Static_assert(PRESET_COUNT <= PRESET_COLS * 2, "preset grid has six cells");
 
 typedef struct {
     lv_obj_t *root;
+    lv_obj_t *title_lbl;
     lv_obj_t *link_dot;
     lv_obj_t *link_lbl;
     lv_obj_t *power_sw;
+    lv_obj_t *bri_title_lbl;
     lv_obj_t *slider;
     lv_obj_t *bri_lbl;
     lv_obj_t *preset_btn[PRESET_COUNT];
+    lv_obj_t *preset_title_lbl[PRESET_COUNT];
+    lv_obj_t *preset_sub_lbl[PRESET_COUNT];
 } wled_ui_t;
 
 static wled_ui_t s_ui;
@@ -70,10 +75,31 @@ static void post_cmd(enum wled_cmd_kind kind, uint8_t value)
 static void show_brightness(int32_t bri)
 {
     if (bri <= 0) {
-        lv_label_set_text_static(s_ui.bri_lbl, "关");
+        lv_label_set_text_static(s_ui.bri_lbl, i18n_str(I18N_WLED_OFF));
     } else {
         /* Round up so the dimmest level never reads as 0 %. */
         lv_label_set_text_fmt(s_ui.bri_lbl, "%d%%", (int)((bri * 100 + 254) / 255));
+    }
+}
+
+static void refresh_static_texts_locked(void)
+{
+    if (s_ui.root == NULL) {
+        return;
+    }
+    if (s_ui.title_lbl != NULL) {
+        lv_label_set_text(s_ui.title_lbl, i18n_str(I18N_WLED_TITLE));
+    }
+    if (s_ui.bri_title_lbl != NULL) {
+        lv_label_set_text(s_ui.bri_title_lbl, i18n_str(I18N_WLED_BRIGHTNESS));
+    }
+    for (size_t i = 0; i < PRESET_COUNT; i++) {
+        if (s_ui.preset_title_lbl[i] != NULL) {
+            lv_label_set_text(s_ui.preset_title_lbl[i], i18n_str(k_presets[i].title_id));
+        }
+        if (s_ui.preset_sub_lbl[i] != NULL) {
+            lv_label_set_text(s_ui.preset_sub_lbl[i], i18n_str(k_presets[i].subtitle_id));
+        }
     }
 }
 
@@ -84,19 +110,19 @@ static void apply_state_locked(void)
     }
 
     uint32_t dot = UI_COLOR_TEXT_MUTED;
-    const char *text = "等待灯带状态";
+    const char *text = i18n_str(I18N_WLED_WAITING);
     switch (s_state.link) {
         case WLED_LINK_BROKER_OFFLINE:
             dot = 0xE53935;
-            text = "MQTT 离线，操作不会发送";
+            text = i18n_str(I18N_WLED_BROKER_OFFLINE);
             break;
         case WLED_LINK_STRIP_OFFLINE:
             dot = 0xE53935;
-            text = "灯带离线";
+            text = i18n_str(I18N_WLED_STRIP_OFFLINE);
             break;
         case WLED_LINK_ONLINE:
             dot = 0x43A047;
-            text = "灯带在线";
+            text = i18n_str(I18N_WLED_ONLINE);
             break;
         default:
             break;
@@ -218,10 +244,11 @@ static void create_power_card(lv_obj_t *content)
 static void create_brightness_card(lv_obj_t *content)
 {
     lv_obj_t *card = create_row_card(content, 76);
-    lv_obj_set_style_pad_column(card, 24, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_column(card, 18, LV_PART_MAIN | LV_STATE_DEFAULT);
 
-    (void)page_create_label(
-        card, "亮度", UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    s_ui.bri_title_lbl = page_create_label(
+        card, i18n_str(I18N_WLED_BRIGHTNESS), UI_FONT_ZH_BODY,
+        lv_color_hex(UI_COLOR_TEXT_PRIMARY));
 
     s_ui.slider = lv_slider_create(card);
     lv_slider_set_range(s_ui.slider, 0, 255);
@@ -275,10 +302,12 @@ static void create_preset_grid(lv_obj_t *content)
         lv_obj_set_style_border_width(btn, 3, LV_PART_MAIN | LV_STATE_CHECKED);
 
         (void)create_dot(btn, preset->color);
-        (void)page_create_label(
-            btn, preset->title, UI_FONT_ZH_TITLE, lv_color_hex(UI_COLOR_TEXT_PRIMARY));
-        (void)page_create_label(
-            btn, preset->subtitle, UI_FONT_ZH_BODY, lv_color_hex(UI_COLOR_TEXT_MUTED));
+        s_ui.preset_title_lbl[i] = page_create_label(
+            btn, i18n_str(preset->title_id), UI_FONT_ZH_TITLE,
+            lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+        s_ui.preset_sub_lbl[i] = page_create_label(
+            btn, i18n_str(preset->subtitle_id), UI_FONT_ZH_BODY,
+            lv_color_hex(UI_COLOR_TEXT_MUTED));
         lv_obj_add_event_cb(btn, on_preset_clicked, LV_EVENT_CLICKED, (void *)preset);
         s_ui.preset_btn[i] = btn;
     }
@@ -294,13 +323,14 @@ void page_wled_create(lv_obj_t *tile)
     memset(&s_ui, 0, sizeof(s_ui));
     memset(&s_throttle, 0, sizeof(s_throttle));
 
-    lv_obj_t *content = page_create_shell(tile, "灯光控制");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_WLED_TITLE));
     if (content == NULL) {
         return;
     }
     lv_obj_t *header = lv_obj_get_child(lv_obj_get_parent(content), 0);
+    s_ui.title_lbl = lv_obj_get_child(header, 0);
     lv_obj_set_style_text_font(
-        lv_obj_get_child(header, 0), UI_FONT_ZH_TITLE, LV_PART_MAIN | LV_STATE_DEFAULT);
+        s_ui.title_lbl, UI_FONT_ZH_TITLE, LV_PART_MAIN | LV_STATE_DEFAULT);
 
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_bottom(content, 18, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -327,6 +357,19 @@ static void on_wled_state(void *context, enum view_event_id id, const void *payl
     lv_port_sem_give();
 }
 
+static void on_lang_changed(void *context, enum view_event_id id, const void *payload)
+{
+    (void)context;
+    (void)payload;
+    if (id != VIEW_EVENT_LANG_CHANGED) {
+        return;
+    }
+    lv_port_sem_take();
+    refresh_static_texts_locked();
+    apply_state_locked();
+    lv_port_sem_give();
+}
+
 void page_wled_subscribe(void)
 {
     if (s_subscribed) {
@@ -334,5 +377,7 @@ void page_wled_subscribe(void)
     }
     ESP_ERROR_CHECK(view_event_subscribe(
         VIEW_EVENT_WLED_STATE, on_wled_state, NULL) ? ESP_OK : ESP_FAIL);
+    ESP_ERROR_CHECK(view_event_subscribe(
+        VIEW_EVENT_LANG_CHANGED, on_lang_changed, NULL) ? ESP_OK : ESP_FAIL);
     s_subscribed = true;
 }

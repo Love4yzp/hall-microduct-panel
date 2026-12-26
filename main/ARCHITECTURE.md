@@ -31,6 +31,7 @@ main/
   btn/                    Physical button handling and per-press idempotency state.
   mqtt/                   Shared MQTT client lifecycle controller.
   wled/                   LED strip (WLED) payloads, throttle, and UI-free model on the shared MQTT client.
+  i18n/                   Single bilingual (zh/en) string table, pure runner-key translator, and NVS language model.
   storage/                NVS helpers.
   cmd/                    Serial command interface.
   lvgl_health/            LVGL task heartbeat and stall diagnostics.
@@ -59,7 +60,7 @@ app_main()
        → indicator_wifi_view_init (tile-0 status icon + Wi-Fi modal)
        → settings_view_init (gear button on tiles 0..nav_get_tile_count()-1 + settings modal)
   5. indicator_model_init()
-       indicator_nvs_init → indicator_btn_init → indicator_display_init
+       indicator_nvs_init → i18n_model_init → indicator_btn_init → indicator_display_init
        → esp32_rp2040_init → indicator_sensor_init → indicator_cmd_init
        → entity_core_init → indicator_ha_model_init → native_api_init
        → indicator_mqtt_init → indicator_wifi_model_init

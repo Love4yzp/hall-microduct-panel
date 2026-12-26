@@ -3,6 +3,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "home_assistant_config.h"
+#include "i18n.h"
 #include "lv_port.h"
 #include "page_style.h"
 #include "view_data.h"
@@ -38,8 +39,9 @@ static const int32_t k_sensor_row_dsc[] = {
 typedef struct {
     enum sensor_data_type type;
     const lv_image_dsc_t *icon;
-    const char *name;
-    const char *unit;
+    enum i18n_id name_id;
+    enum i18n_id unit_id;
+    const char *unit_fixed;
     uint32_t accent_color;
 } sensor_card_spec_t;
 
@@ -47,29 +49,33 @@ static const sensor_card_spec_t k_sensor_card_specs[] = {
     {
         .type = SHT41_SENSOR_TEMP,
         .icon = &ui_img_ic_temp_png,
-        .name = "Temp",
-        .unit = CONFIG_SENSOR1_UI_UNIT,
+        .name_id = I18N_HA_TEMP,
+        .unit_id = I18N_COUNT,
+        .unit_fixed = CONFIG_SENSOR1_UI_UNIT,
         .accent_color = UI_COLOR_TEMP,
     },
     {
         .type = SHT41_SENSOR_HUMIDITY,
         .icon = &ui_img_ic_hum_png,
-        .name = "Humidity",
-        .unit = "%",
+        .name_id = I18N_HA_HUMIDITY,
+        .unit_id = I18N_COUNT,
+        .unit_fixed = "%",
         .accent_color = UI_COLOR_HUM,
     },
     {
         .type = SGP40_SENSOR_TVOC,
         .icon = &ui_img_ic_tvoc_png,
-        .name = "tVOC",
-        .unit = "index",
+        .name_id = I18N_HA_TVOC,
+        .unit_id = I18N_HA_UNIT_INDEX,
+        .unit_fixed = NULL,
         .accent_color = UI_COLOR_TVOC,
     },
     {
         .type = SCD41_SENSOR_CO2,
         .icon = &ui_img_ic_co2_png,
-        .name = "CO2",
-        .unit = "ppm",
+        .name_id = I18N_HA_CO2,
+        .unit_id = I18N_HA_UNIT_PPM,
+        .unit_fixed = NULL,
         .accent_color = UI_COLOR_CO2,
     },
 };
@@ -91,7 +97,7 @@ static void _format_sensor_data(
     const char *format_style;
 
     if (data < 0) {
-        snprintf(buf, buf_size, "N/A");
+        snprintf(buf, buf_size, "%s", i18n_str(I18N_HA_NA));
         return;
     }
 
@@ -149,7 +155,7 @@ void page_sensor_data_create(lv_obj_t *tile)
 
     memset(s_sensor_labels, 0, sizeof(s_sensor_labels));
 
-    lv_obj_t *content = page_create_shell(tile, "Home Assistant Data");
+    lv_obj_t *content = page_create_shell(tile, i18n_str(I18N_HA_SENSOR_PAGE_TITLE));
     if (content == NULL) {
         ESP_LOGE(TAG, "failed to create sensor data shell");
         return;
@@ -158,12 +164,13 @@ void page_sensor_data_create(lv_obj_t *tile)
 
     for (size_t i = 0; i < sizeof(k_sensor_card_specs) / sizeof(k_sensor_card_specs[0]); i++) {
         const sensor_card_spec_t *spec = &k_sensor_card_specs[i];
+        const char *unit = spec->unit_fixed != NULL ? spec->unit_fixed : i18n_str(spec->unit_id);
         lv_obj_t *value_label = NULL;
         lv_obj_t *card = page_create_sensor_card(
             content,
             spec->icon,
-            spec->name,
-            spec->unit,
+            i18n_str(spec->name_id),
+            unit,
             lv_color_hex(spec->accent_color),
             &value_label);
         if (card == NULL) {
