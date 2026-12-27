@@ -75,12 +75,27 @@ $env:RP2040_PORT = "COM8"
 
 ## After flashing
 
-1. Configure Wi-Fi on the Indicator.
-2. In Home Assistant, open **Settings → Devices & services**. Select the ESPHome
-   device if it appears under discovered devices; otherwise choose
-   **Add Integration → ESPHome** and enter the Indicator's IP address or
-   resolvable hostname with port **6053**.
-3. Leave the encryption-key field blank when no Native PSK is configured. If a
+1. Open the Settings gear icon and configure Wi-Fi on the Indicator.
+2. Configure the LAN MQTT broker IP in the Settings MQTT modal (plaintext
+   `mqtt://<ip>:1883`), or use `setmqtt` / `setmqttca` on the 115200-baud serial
+   console for credentials or `mqtts://` TLS.
+3. Swipe across the three default tiles:
+   - **Tile 0 (`showroom`)**: Light and Motion checks with judged photos.
+   - **Tile 1 (`wled`)**: WLED light strip power, brightness, and 6 presets.
+   - **Tile 2 (`showroom_maint`)**: Device health, Re-check / Lamp off / Unlock,
+     and runner dashboard QR code.
+4. Switch between **中文** and **English** at any time (except while a check is
+   running or resetting) from Settings.
+
+### Optional: Home Assistant integration
+
+Home Assistant support stays active in the firmware alongside the showroom
+pages (legacy HA tiles are not registered by default):
+
+1. In Home Assistant, open **Settings → Devices & services**. Select the
+   ESPHome device if discovered, or choose **Add Integration → ESPHome** and
+   enter the Indicator's IP address or resolvable hostname with port **6053**.
+2. Leave the encryption-key field blank when no Native PSK is configured. If a
    PSK is configured, enter the same base64 key used on the device.
 
 Native API is enabled by default and needs no MQTT broker or MQTT YAML. The

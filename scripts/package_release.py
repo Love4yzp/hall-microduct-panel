@@ -96,7 +96,7 @@ def package_release(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     safe_version = version.replace("/", "-")
-    project_prefix = f"sensecap-indicator-ha-{safe_version}"
+    project_prefix = f"hall-microduct-panel-{safe_version}"
     esp32_archive = output_dir / f"{project_prefix}-esp32s3.zip"
     rp2040_archive = output_dir / f"{project_prefix}-rp2040.zip"
     click_archive = output_dir / f"{project_prefix}-click-deploy.zip"

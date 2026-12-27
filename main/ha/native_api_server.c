@@ -553,7 +553,7 @@ static void send_device_info(native_api_client_t *client)
     snprintf(response.compilation_time, sizeof(response.compilation_time), "%s",
              s_identity.compilation_time);
     snprintf(response.project_name, sizeof(response.project_name),
-             "Seeed Studio.sensecap-indicator-ha");
+             "Love4yzp.hall-microduct-panel");
     snprintf(response.project_version, sizeof(response.project_version), "%s",
              s_identity.version);
     require_control(client,

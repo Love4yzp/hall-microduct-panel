@@ -22,8 +22,8 @@ wire protocol, change partitions, or start Milestone 1.
 | RP2040 firmware identity | Not recorded; the attached RP2040 was not modified |
 | Board serial / revision | Not recorded |
 | Power source | USB during validation |
-| Wi-Fi | `SEEED-COM`, WPA2, DHCP address `10.8.0.208` |
-| MQTT | Mosquitto 2.1.2 at `mqtt://10.8.0.233:1883`, temporary anonymous test broker |
+| Wi-Fi | `<redacted-ssid>`, WPA2, DHCP address `<device-ip>` |
+| MQTT | Mosquitto 2.1.2 at `mqtt://<broker-ip>:1883`, temporary anonymous test broker |
 | Home Assistant | Protocol compatibility tested with direct MQTT capture; no HA server version recorded |
 
 No credentials are included in this record.
@@ -86,7 +86,7 @@ observed with the attached RP2040/sensor setup.
 
 - With no saved configuration, the Wi-Fi setup path opened and scanning
   populated visible access points.
-- The device connected to a WPA2 network and received `10.8.0.208`.
+- The device connected to a WPA2 network and received `<device-ip>`.
 - The reachability check to `1.1.1.1` completed with 5/5 replies and 0% loss.
 - Restart restored the saved connection before the final factory reset.
 - Reconnection remained functional during the MQTT interruption tests.

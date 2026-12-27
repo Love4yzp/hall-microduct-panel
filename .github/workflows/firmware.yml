@@ -149,6 +149,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,6 +176,12 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "${VERSION}" -m "${VERSION}" "${GITHUB_SHA}"
           git push origin "refs/tags/${VERSION}:refs/tags/${VERSION}"
+
+      - name: Trigger tag build and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh workflow run firmware.yml --ref "${VERSION}"
 
   release:
     name: Publish release
