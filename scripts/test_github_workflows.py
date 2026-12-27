@@ -84,7 +84,7 @@ class GithubWorkflowTests(unittest.TestCase):
             auto_tag,
         )
         self.assertIn("needs: [host, esp32, rp2040]", auto_tag)
-        self.assertIn("permissions:\n      contents: write", auto_tag)
+        self.assertIn("permissions:\n      contents: write\n      actions: write", auto_tag)
         self.assertIn("fetch-depth: 0", auto_tag)
         self.assertIn("python3 scripts/next_version.py", auto_tag)
         self.assertIn('git ls-remote --tags origin "refs/tags/${VERSION}"', auto_tag)
@@ -94,6 +94,7 @@ class GithubWorkflowTests(unittest.TestCase):
             'git push origin "refs/tags/${VERSION}:refs/tags/${VERSION}"',
             auto_tag,
         )
+        self.assertIn('gh workflow run firmware.yml --ref "${VERSION}"', auto_tag)
         self.assertNotIn("--force", auto_tag)
         self.assertNotIn("gh release", auto_tag)
 
@@ -167,18 +168,18 @@ class GithubWorkflowTests(unittest.TestCase):
             )
 
             expected = {
-                "sensecap-indicator-ha-v9.9.9-esp32s3.zip",
-                "sensecap-indicator-ha-v9.9.9-rp2040.zip",
-                "sensecap-indicator-ha-v9.9.9-click-deploy.zip",
+                "hall-microduct-panel-v9.9.9-esp32s3.zip",
+                "hall-microduct-panel-v9.9.9-rp2040.zip",
+                "hall-microduct-panel-v9.9.9-click-deploy.zip",
                 "manifest.json",
                 "SHA256SUMS",
             }
             self.assertEqual(expected, {path.name for path in output.iterdir()})
 
-            click_archive = output / "sensecap-indicator-ha-v9.9.9-click-deploy.zip"
+            click_archive = output / "hall-microduct-panel-v9.9.9-click-deploy.zip"
             with zipfile.ZipFile(click_archive) as archive:
                 names = set(archive.namelist())
-            prefix = "sensecap-indicator-ha-v9.9.9-click-deploy"
+            prefix = "hall-microduct-panel-v9.9.9-click-deploy"
             self.assertIn(
                 f"{prefix}/firmware/esp32s3/indicator_ha.bin",
                 names,

@@ -34,6 +34,12 @@ pio device monitor
 
 The monitor speed is `115200`.
 
+## Versioning
+
+The RP2040 coprocessor firmware ships with the repository's `vX.Y.Z` release
+tags. It does not define a standalone firmware version constant or report a
+version field over the UART protocol.
+
 ## Dependencies
 
 PlatformIO installs the RP2040 sensor dependencies declared in `platformio.ini`:

@@ -319,8 +319,8 @@ does not convert the reusable checklist above into a complete pass.
 
 | Field | Current validated value |
 | --- | --- |
-| Device name | SenseCAP Indicator D81A08 |
-| Device IP | 10.8.0.209 |
+| Device name | SenseCAP Indicator `<mac-suffix>` |
+| Device IP | `<device-ip>` |
 | Real Home Assistant | Home Assistant Container 2026.9.1, using `aioesphomeapi` 46.2.0 |
 | Separate Native client | `aioesphomeapi` 46.6.0 |
 | Firmware baseline | ESP-IDF v5.5.6 |
@@ -329,7 +329,7 @@ does not convert the reusable checklist above into a complete pass.
 ### Passed in this validation
 
 - Real Home Assistant manual-IP setup through **Settings → Devices & services →
-  Add Integration → ESPHome**, using `10.8.0.209` and port 6053, completed
+  Add Integration → ESPHome**, using `<device-ip>` and port 6053, completed
   successfully.
 - The ESPHome device page showed all 12 entities: 4 sensors, 6 switches, and 2
   numbers. Switch and number API control from real Home Assistant passed.

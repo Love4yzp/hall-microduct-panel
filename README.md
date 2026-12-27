@@ -264,7 +264,9 @@ required jobs on pull requests and pushes to `main`:
 3. `RP2040 firmware` (`./dev rp2040 build` with PlatformIO 6.2.0)
 
 After a push to `main` passes all three jobs, `auto-tag` creates the next
-`vX.Y.Z` tag. Publishing a GitHub Release is a manual step:
+`vX.Y.Z` tag and dispatches `firmware.yml --ref vX.Y.Z` with `GITHUB_TOKEN`
+(`actions: write`) so the exact-tag build and `release` job run automatically.
+To publish or republish an existing tag manually:
 
 ```bash
 gh workflow run firmware.yml --ref vX.Y.Z
@@ -389,7 +391,7 @@ Tested hardware and Home Assistant versions are listed in the
 | Component | Version / Source |
 | --- | --- |
 | ESP32-S3 firmware | Git-described from `v[0-9]*` tags (`0.0.0-dev` fallback) |
-| RP2040 firmware | PlatformIO board `seeed_indicator_rp2040` (`platform-raspberrypi` pinned to `5d4561a05e3b212660ac6fdd3fbfb328d1988aa1`; no release version constant in `rp2040/`) |
+| RP2040 firmware | PlatformIO board `seeed_indicator_rp2040` (`platform-raspberrypi` pinned to `5d4561a05e3b212660ac6fdd3fbfb328d1988aa1`; versioned with repository `vX.Y.Z` tags, no standalone version constant) |
 | ESP-IDF | `5.5.6` (`main/idf_component.yml`) |
 | LVGL | `9.6.0~1` (`main/idf_component.yml`) |
 | `espressif/esp_lvgl_port` | `2.9.0` (`main/idf_component.yml`) |

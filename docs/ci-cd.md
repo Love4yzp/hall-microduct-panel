@@ -8,7 +8,7 @@ verification and release pipeline.
 | Trigger | Host checks | ESP32-S3 build | RP2040 build | Automatic tag | GitHub release |
 | --- | --- | --- | --- | --- | --- |
 | Pull request to `main` | Yes | Yes | Yes | No | No |
-| Push to `main` | Yes | Yes | Yes | After all three jobs succeed | No; the new tag does not start a run |
+| Push to `main` | Yes | Yes | Yes | After all three jobs succeed | Dispatched on the new `vX.Y.Z` tag |
 | Push tag matching `v*` (by a person, not by `auto-tag`) | Yes | Yes | Yes | No | Yes |
 | Manual dispatch | Yes | Yes | Yes | No | Only when dispatched from a `v*` tag |
 
@@ -82,16 +82,17 @@ constant.
 
 ## Release process
 
-Automatic tags do not publish a release. `auto-tag` pushes with the workflow's
-`GITHUB_TOKEN`, and GitHub does not start new workflow runs for such pushes.
-Dispatch the workflow manually from the tag to publish it:
+Because GitHub does not start a new workflow run when `GITHUB_TOKEN` pushes a
+tag, `auto-tag` explicitly dispatches this workflow on the newly created tag
+using `GH_TOKEN` (`actions: write`):
 
 ```bash
-gh workflow run firmware.yml --ref vX.Y.Z
+gh workflow run firmware.yml --ref "${VERSION}"
 ```
 
-That run builds fresh firmware artifacts, and the `release` job, the only
-GitHub Release publisher, downloads exactly those artifacts and publishes:
+That run checks out the exact `vX.Y.Z` tag so the ESP32-S3 binary embeds that
+version, builds fresh firmware artifacts, and runs the `release` job (the only
+GitHub Release publisher) to publish:
 
 - an ESP32-S3 archive;
 - an RP2040 archive;
@@ -99,8 +100,19 @@ GitHub Release publisher, downloads exactly those artifacts and publishes:
 - `manifest.json`;
 - `SHA256SUMS`.
 
+To publish or republish an existing tag manually (for example, tags created
+before auto-dispatch was added), run:
+
+```bash
+gh workflow run firmware.yml --ref vX.Y.Z
+```
+
 Dispatching again for the same tag updates existing release assets with
 `--clobber` instead of creating duplicate releases.
+
+The `auto-tag` dispatch path is covered by local workflow regression tests, but
+has not yet been observed live on GitHub Actions; verify it on the next push to
+`main`.
 
 ## Main protection
 
@@ -115,6 +127,8 @@ replace review or required checks.
 
 - Workflow permissions default to `contents: read`.
 - Only `auto-tag` and the tag-only `release` job receive `contents: write`.
+- `auto-tag` also receives `actions: write` solely to dispatch `firmware.yml`
+  on the tag it created.
 - Actions are pinned to immutable commit SHAs.
 - Dependabot checks GitHub Actions updates monthly.
 - The workflow never flashes attached hardware and does not read deployment

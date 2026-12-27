@@ -2,7 +2,6 @@
  * @file sensors.ino
  * @author Spencer
  * @brief Sensor instances
- * @version 0.1
  * @date 2024-02-29
  * 
  * @copyright Copyright (c) 2024

@@ -57,7 +57,7 @@ def validate_device_info(info, psk) -> None:
         raise AssertionError(f"Unexpected device identity: {info}")
     if info.esphome_version:
         raise AssertionError("The firmware must not claim an ESPHome version")
-    if info.project_name != "Seeed Studio.sensecap-indicator-ha":
+    if info.project_name != "Love4yzp.hall-microduct-panel":
         raise AssertionError("project_name must use the HA author.project format")
     if (
         info.uses_password
