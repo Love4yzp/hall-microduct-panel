@@ -197,8 +197,8 @@ X(I18N_SR_STEP_LIGHT_LAMP_OFF,         "熄灭白灯",                          
 X(I18N_SR_STEP_LIGHT_QA_LAMP_OFF,      "识别：白灯灭",                            "Check: lamp off")
 X(I18N_SR_STEP_MOTION_DYN_START,       "开始录像",                                "Start recording")
 X(I18N_SR_STEP_MOTION_VISITOR_READY, "准备：鸭子坐下", "Get ready: duck sitting")
-X(I18N_SR_STEP_MOTION_VISITOR_STAND, "请按 A 键：站起来", "Press A: stand up")
-X(I18N_SR_STEP_MOTION_VISITOR_SIT, "请再按 A 键：坐下", "Press A again: sit down")
+X(I18N_SR_STEP_MOTION_VISITOR_STAND, "请按 B 键：站起来", "Press B: stand up")
+X(I18N_SR_STEP_MOTION_VISITOR_SIT, "请再按 B 键：坐下", "Press B again: sit down")
 X(I18N_SR_STEP_MOTION_DYN_STOP, "动作判定", "Judging the motion")
 
 /* ── Showroom: runner step hints `say` (keyed by mode + step_key) ─────────── */
@@ -210,7 +210,7 @@ X(I18N_SR_SAY_LIGHT_QA_LAMP_ON,        "相机识别白灯亮没亮",           
 X(I18N_SR_SAY_LIGHT_LAMP_OFF,          "正在关闭白灯",                            "Turning the white lamp off")
 X(I18N_SR_SAY_LIGHT_QA_LAMP_OFF,       "相机识别白灯灭没灭",                      "Checking if the lamp is off")
 X(I18N_SR_SAY_MOTION_DYN_START,        "相机B准备录像",                           "Camera B is starting")
-X(I18N_SR_SAY_MOTION_VISITOR_READY, "鸭子已坐下请稍候，还没坐下请按 A 键", "If sitting, wait. If not, press A")
+X(I18N_SR_SAY_MOTION_VISITOR_READY, "鸭子已坐下请稍候，还没坐下请按 B 键", "If sitting, wait. If not, press B")
 X(I18N_SR_SAY_MOTION_VISITOR_STAND,    "鸭子站起来后先不动",                      "Hold still once standing")
 X(I18N_SR_SAY_MOTION_VISITOR_SIT,      "鸭子坐下后先不动",                        "Hold still once sitting")
 X(I18N_SR_SAY_MOTION_DYN_STOP,         "正在分析动作",                            "Checking the movement")

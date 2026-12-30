@@ -106,7 +106,7 @@ Three swipeable tiles are registered by default in [`main/pages/pages.c`](main/p
 
 | Tile | Page | Purpose |
 | --- | --- | --- |
-| 0 | `showroom` | **Light** (`#27`, Cam A, automatic) and **Motion** (`#24`, Cam B, gamepad `A` key), live step prompts, and result screen with tap-to-zoom judged photos |
+| 0 | `showroom` | **Light** (`#27`, Cam A, automatic) and **Motion** (`#24`, Cam B, gamepad `B` key), live step prompts, and result screen with tap-to-zoom judged photos |
 | 1 | `wled` | Shared WLED strip control: power toggle, brightness slider, and 6 presets (`Standby`, `Tech Blue`, `Rainbow`, `PASS`, `FAIL`, `Always On`) |
 | 2 | `showroom_maint` | Runner status, raw device health (`#27`, Cam A, Cam B), **Re-check** / **Lamp off** / **Unlock** actions, and dashboard QR code |
 

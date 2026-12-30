@@ -347,7 +347,7 @@ static void test_incomplete_motion_result(void)
           "\"elapsed_s\":52.0,\"eta_s\":40,"
           "\"counts\":{\"pass\":2,\"fail\":0,\"na\":1,\"error\":0},"
           "\"result\":\"INCOMPLETE\","
-          "\"failed\":[{\"key\":\"visitor_stand\",\"label\":\"请按 A 键：站起来\","
+          "\"failed\":[{\"key\":\"visitor_stand\",\"label\":\"请按 B 键：站起来\","
             "\"result\":\"NA\",\"reasons\":[\"VISITOR_TIMEOUT\",\"DUCK_NOT_VISIBLE\"]}]}}";
     struct showroom_snapshot snap;
     showroom_snapshot_init(&snap);
