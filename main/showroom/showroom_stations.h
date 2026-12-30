@@ -17,7 +17,7 @@
  * "confirmed". While empty, the panel guide describes the action without
  * naming a button; fill one in and the guide writes it automatically.
  */
-#define SHOWROOM_KEY_STAND "A"
-#define SHOWROOM_KEY_SIT   "A"
+#define SHOWROOM_KEY_STAND "B"
+#define SHOWROOM_KEY_SIT   "B"
 
 #endif /* SHOWROOM_STATIONS_H */
