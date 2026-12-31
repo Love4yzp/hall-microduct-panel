@@ -24,6 +24,7 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("Wi-Fi IP view contract", ["python3", "scripts/test_wifi_ip_view_contract.py"]),
     ("Architecture scan unit tests", ["python3", "scripts/test_architecture_scan.py"]),
     ("Architecture scan", ["python3", "scripts/architecture_scan.py"]),
+    ("Bad-sample fixture regressions", ["python3", "scripts/test_bad_samples.py"]),
     ("Project knowledge", ["python3", "scripts/test_project_knowledge.py"]),
     ("RGB LCD & BSP config", ["python3", "scripts/test_lcd_rgb_config.py"]),
     ("UI geometry", ["python3", "scripts/test_ui_geometry.py"]),

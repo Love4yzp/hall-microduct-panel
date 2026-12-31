@@ -464,8 +464,10 @@ class I18nTests(unittest.TestCase):
         offenders = find_hardcoded_ui_strings(targets)
         self.assertEqual(
             [], offenders,
-            "Hard-coded user-visible strings outside i18n_strings.def: "
-            + ", ".join(f"{f}:{ln} {s!r}" for f, ln, s in offenders),
+            "Hard-coded user-visible strings outside main/i18n/i18n_strings.def: "
+            + ", ".join(f"{f}:{ln} {s!r}" for f, ln, s in offenders)
+            + ". Fix: add an X(I18N_..., zh, en) entry to main/i18n/i18n_strings.def, "
+            "look it up via i18n_get(), and regenerate CJK fonts if new Chinese glyphs were added.",
         )
 
     def test_core_c_unit_suite(self) -> None:
@@ -505,7 +507,13 @@ class I18nTests(unittest.TestCase):
         for size in (18, 24, 32):
             font = (ROOT / "main" / "assets" / f"ui_font_zh{size}.c").read_text(encoding="utf-8")
             missing = sorted({cp for cp in needed if f"/* {cp} */" not in font})
-            self.assertEqual([], missing, f"ui_font_zh{size}.c missing glyphs: {missing}")
+            self.assertEqual(
+                [],
+                missing,
+                f"main/assets/ui_font_zh{size}.c is missing {len(missing)} glyph(s): {missing}. "
+                "Fix: run `python3 scripts/generate_showroom_fonts.py --runner-glyphs "
+                "main/showroom/runner_glyphs.txt`.",
+            )
 
 
 if __name__ == "__main__":

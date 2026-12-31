@@ -74,7 +74,13 @@ class GuideTest(unittest.TestCase):
                     key = m.group(1) or m.group(2)
                     if key == "Select" and ("不要" in literal or "Do not hold" in literal):
                         continue
-                    self.assertTrue(any(key in k for k in allowed_keys()), f"{name}: {literal!r} names {key}")
+                    self.assertTrue(
+                        any(key in k for k in allowed_keys()),
+                        f"{name}: {literal!r} names unconfirmed gamepad key '{key}' "
+                        f"(confirmed keys in docs/showroom-pad-keys.json: {sorted(allowed_keys())}). "
+                        "Fix: either confirm the key with on-site evidence in docs/showroom-pad-keys.json "
+                        "and main/showroom/showroom_stations.h, or remove the key name from visitor text.",
+                    )
 
     def test_a3_motion_guide_is_complete(self):
         zh = zone_text("motion", 0)

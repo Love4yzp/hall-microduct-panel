@@ -19,9 +19,10 @@ All jobs run on `ubuntu-24.04`; the workflow does not follow the moving
 
 ## Verification jobs
 
-`Host checks` runs `python3 scripts/dev_check.py --skip-build`. This is the
-fast gate for architecture rules, host behavior tests, protocol checks, UI
-geometry, packaging constraints, and CI/CD regression tests.
+`Host checks` runs `SIM_SMOKE_REQUIRE=1 python3 scripts/dev_check.py --skip-build`. This is the
+fast gate for architecture rules, host behavior tests, bad-sample fixture
+regressions, protocol checks, UI geometry, packaging constraints, and CI/CD
+regression tests.
 
 `ESP32-S3 firmware` runs the repository's existing clean-by-default
 `./dev build` command inside Espressif's official ESP-IDF container pinned to
