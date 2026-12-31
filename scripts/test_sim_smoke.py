@@ -355,6 +355,19 @@ class SimCmakeContractTests(unittest.TestCase):
             cmake,
             "sim/CMakeLists.txt must support -DLVGL_DIR=<path> for offline builds",
         )
+        self.assertNotIn(
+            "${LVGL_DIR}/src",
+            cmake,
+            "sim/CMakeLists.txt must not use ${LVGL_DIR}/src (expands to '/src' when "
+            "LVGL is fetched via FetchContent). Fix: use ${lvgl_SOURCE_DIR}/src in "
+            "target_include_directories() so both LVGL_DIR and FetchContent builds work.",
+        )
+        self.assertIn(
+            "${lvgl_SOURCE_DIR}/src",
+            cmake,
+            "sim/CMakeLists.txt must expose ${lvgl_SOURCE_DIR}/src for showroom_photo_jpeg.c "
+            "(bundled TJpgDec) so both LVGL_DIR and FetchContent builds compile.",
+        )
 
 
 class SimHeadlessSmokeTests(unittest.TestCase):

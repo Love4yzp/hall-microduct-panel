@@ -25,10 +25,14 @@ class Finding:
     line: int
     rule: str
     message: str
+    fix: str = ""
 
     def format(self) -> str:
         rel = self.path.relative_to(ROOT)
-        return f"{rel}:{self.line}: {self.rule}: {self.message}"
+        headline = f"{rel}:{self.line}: [{self.rule}] {self.message}"
+        if self.fix:
+            return f"{headline}\n    fix: {self.fix}"
+        return headline
 
 
 # Keep this small. Each entry is current debt that Stage 1 documents but does
@@ -342,16 +346,29 @@ def command_result_is_handled(
     return False
 
 
-def add_finding(findings: list[Finding], path: Path, line: int, rule: str, message: str) -> None:
+def add_finding(
+    findings: list[Finding],
+    path: Path,
+    line: int,
+    rule: str,
+    message: str,
+    fix: str = "",
+) -> None:
     if not is_allowlisted(path, rule):
-        findings.append(Finding(path, line, rule, message))
+        findings.append(Finding(path, line, rule, message, fix))
 
 
 def add_symbol_finding(
-    findings: list[Finding], path: Path, line: int, rule: str, symbol: str, message: str
+    findings: list[Finding],
+    path: Path,
+    line: int,
+    rule: str,
+    symbol: str,
+    message: str,
+    fix: str = "",
 ) -> None:
     if not is_symbol_allowlisted(path, rule, symbol):
-        add_finding(findings, path, line, rule, message)
+        add_finding(findings, path, line, rule, message, fix)
 
 
 def add_occurrence_finding(
@@ -362,9 +379,10 @@ def add_occurrence_finding(
     symbol: str,
     line_text: str,
     message: str,
+    fix: str = "",
 ) -> None:
     if not is_occurrence_allowlisted(path, line, rule, symbol, line_text):
-        add_symbol_finding(findings, path, line, rule, symbol, message)
+        add_symbol_finding(findings, path, line, rule, symbol, message, fix)
 
 
 def scan_model_ui_includes(path: Path, text: str, findings: list[Finding]) -> None:
@@ -381,7 +399,8 @@ def scan_model_ui_includes(path: Path, text: str, findings: list[Finding]) -> No
             "model-ui-include",
             include_name,
             line_text,
-            "model/controller files should not gain direct SquareLine UI ownership",
+            f"model/controller file includes UI header '{include_name}' (expected UI-free model layer)",
+            fix="remove the UI include and publish state/events to views via view_event.h",
         )
 
 
@@ -403,7 +422,8 @@ def scan_ha_switch_squareline_bindings(path: Path, text: str, findings: list[Fin
             path,
             line,
             "ha-switch-squareline-binding",
-            "HA bindings and business pages must create their own widgets without SquareLine UI headers",
+            "HA binding or business page includes legacy SquareLine UI header",
+            fix="create LVGL 9 widgets locally in main/pages/ with page_style.h and bind via ha_control_binding_bind_*()",
         )
     for match in HA_SWITCH_SCREEN_GLOBAL_RE.finditer(code_text):
         line = line_number(text, match.start())
@@ -412,7 +432,8 @@ def scan_ha_switch_squareline_bindings(path: Path, text: str, findings: list[Fin
             path,
             line,
             "ha-switch-squareline-binding",
-            "HA bindings and business pages must bind local widget handles, not SquareLine switch globals",
+            f"references legacy SquareLine global '{match.group(0)}' (expected local widget handles)",
+            fix="create the widget locally and pass its lv_obj_t* handle to ha_control_binding_bind_*()",
         )
 
 
@@ -435,7 +456,8 @@ def scan_page_boundary_imports(path: Path, text: str, findings: list[Finding]) -
                     path,
                     line,
                     "page-boundary-import",
-                    f"nav must not include pages/ or ha/ header '{target}'",
+                    f"nav includes pages/ or ha/ header '{target}' (nav must stay domain-agnostic)",
+                    fix="remove this include and register pages from main/pages/pages.c via nav_register_pages()",
                 )
         return
 
@@ -453,7 +475,8 @@ def scan_page_boundary_imports(path: Path, text: str, findings: list[Finding]) -
                     path,
                     line,
                     "page-boundary-import",
-                    f"business page must not include hardware/transport internal header '{target}'",
+                    f"business page includes hardware/transport internal header '{target}'",
+                    fix="remove this include; talk to models/transports through view_event.h or ha_control_binding.h",
                 )
 
 
@@ -469,7 +492,8 @@ def scan_lvgl_calls(path: Path, text: str, findings: list[Finding]) -> None:
             line_number(text, match.start()),
             "lvgl-outside-view",
             symbol,
-            "LVGL calls belong in view/UI files or the LVGL port layer",
+            f"calls LVGL API '{symbol}()' outside a view/UI file",
+            fix="move widget updates to *_view.c or main/pages/, and emit state via view_event_publish_state()",
         )
 
 
@@ -488,7 +512,8 @@ def scan_shared_bsp_includes(path: Path, text: str, findings: list[Finding]) -> 
             "shared-bsp-include",
             include_name,
             line_text,
-            "shared event/data headers should not depend on BSP headers",
+            f"shared event/data header includes BSP header '{include_name}'",
+            fix="keep BSP constants inside hardware/driver files; put hardware-free types in main/view_data_types.h",
         )
 
 
@@ -510,7 +535,8 @@ def scan_event_payload_comments(path: Path, text: str, findings: list[Finding]) 
                 path,
                 idx,
                 "event-payload-comment",
-                f"{name} needs an inline payload/lifetime comment",
+                f"{name} is missing an inline payload/lifetime comment",
+                fix=f"add an inline comment on {name}, e.g. `/* payload: struct ... (copied) */` or `/* payload: none */`",
             )
 
 
@@ -526,7 +552,8 @@ def scan_service_callbacks(path: Path, text: str, findings: list[Finding]) -> No
             "service-register-callback",
             symbol,
             line_text,
-            "prefer the shared event loop over service-local callback registration",
+            f"registers service-local callback via '{symbol}()'",
+            fix="publish and subscribe through view_event.h instead of adding service-local callbacks",
         )
 
 
@@ -549,7 +576,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
                 path,
                 line,
                 "view-event-private-adapter",
-                "runtime code must use view_event.h, not the private adapter seam",
+                "includes private view_event adapter header outside main/view_event/",
+                fix='replace with `#include "view_event.h"` and call the public view_event_* API',
             )
 
     if rel not in wifi_scan_adapter_paths:
@@ -561,7 +589,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
                 path,
                 line,
                 "wifi-scan-private-adapter",
-                "runtime code must use wifi_scan_worker.h, not its private adapter seam",
+                "includes private wifi_scan_worker adapter header",
+                fix='replace with `#include "wifi_scan_worker.h"`',
             )
 
     for match in VIEW_EVENT_LEGACY_TRANSPORT_RE.finditer(code_text):
@@ -570,7 +599,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
             path,
             line_number(text, match.start()),
             "view-event-legacy-transport",
-            f"{match.group(1)} bypasses the view_event module interface",
+            f"'{match.group(1)}' bypasses the view_event module interface",
+            fix="use view_event_publish_state(), view_event_post_command(), or view_event_subscribe() from view_event.h",
         )
 
     if rel != adapter_path:
@@ -580,7 +610,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
                 path,
                 line_number(text, match.start()),
                 "view-event-internal-transport",
-                "the ESP Event transport base belongs only to the production adapter",
+                "references internal ESP Event transport base outside the production adapter",
+                fix=f"keep VIEW_EVENT_ESP_BASE inside {adapter_path}; callers must use view_event.h",
             )
 
     if rel.startswith("main/view_event/") and rel != adapter_path:
@@ -590,7 +621,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
                 path,
                 line_number(text, match.start()),
                 "view-event-adapter-boundary",
-                f"{match.group(1)} belongs only in view_event_esp_adapter.c",
+                f"calls '{match.group(1)}()' outside the production adapter",
+                fix=f"move ESP Event transport calls into {adapter_path} behind view_event_adapter.h",
             )
 
     command_interface_paths = {
@@ -609,7 +641,8 @@ def scan_view_event_seam(path: Path, text: str, findings: list[Finding]) -> None
             path,
             line_number(text, match.start()),
             "view-event-command-result",
-            "critical command delivery results must be handled explicitly",
+            "ignores return value of view_event_post_command()",
+            fix="capture `view_event_delivery_t res = view_event_post_command(...)` and handle `res != VIEW_EVENT_DELIVERY_ACCEPTED`",
         )
 
 

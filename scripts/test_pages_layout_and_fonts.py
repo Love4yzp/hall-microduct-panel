@@ -202,8 +202,10 @@ class PagesLayoutAndFontsTests(unittest.TestCase):
         self.assertEqual(
             [],
             offenders,
-            "Business pages must use LVGL 9 Flex/Grid instead of lv_obj_set_pos(): "
-            + ", ".join(f"{p}:{ln}" for p, ln, _ in offenders),
+            "Found forbidden lv_obj_set_pos() calls in main/pages/: "
+            + ", ".join(f"{p}:{ln}" for p, ln, _ in offenders)
+            + ". Expected LVGL 9 Flex/Grid layout; fix by replacing absolute coordinates "
+            "with page_style.h containers (Flex or static const int32_t Grid arrays).",
         )
 
     def test_new_page_scaffold_avoids_absolute_positioning_and_uses_page_style(
@@ -248,7 +250,9 @@ class PagesLayoutAndFontsTests(unittest.TestCase):
             sdk_enabled,
             sim_enabled,
             "Enabled Montserrat sizes must match 1:1 between sdkconfig.defaults "
-            f"({sorted(sdk_enabled)}) and sim/lv_conf.h ({sorted(sim_enabled)})",
+            f"({sorted(sdk_enabled)}) and sim/lv_conf.h ({sorted(sim_enabled)}). "
+            "Fix: sync CONFIG_LV_FONT_MONTSERRAT_<N>=y in sdkconfig.defaults with "
+            "#define LV_FONT_MONTSERRAT_<N> 1 in sim/lv_conf.h.",
         )
 
         referenced = find_referenced_montserrat_fonts(ROOT / "main")
@@ -258,12 +262,14 @@ class PagesLayoutAndFontsTests(unittest.TestCase):
         self.assertEqual(
             [],
             missing_sdk,
-            f"Montserrat fonts used in main/ missing in sdkconfig.defaults: {missing_sdk}",
+            f"Montserrat fonts used in main/ missing in sdkconfig.defaults: {missing_sdk}. "
+            "Fix: enable CONFIG_LV_FONT_MONTSERRAT_<N>=y in sdkconfig.defaults.",
         )
         self.assertEqual(
             [],
             missing_sim,
-            f"Montserrat fonts used in main/ missing in sim/lv_conf.h: {missing_sim}",
+            f"Montserrat fonts used in main/ missing in sim/lv_conf.h: {missing_sim}. "
+            "Fix: enable #define LV_FONT_MONTSERRAT_<N> 1 in sim/lv_conf.h.",
         )
 
         assert sdk_default is not None
@@ -271,7 +277,8 @@ class PagesLayoutAndFontsTests(unittest.TestCase):
         self.assertEqual(
             [],
             unused,
-            f"Unused Montserrat font sizes enabled (flash bloat): {unused}",
+            f"Unused Montserrat font sizes enabled (flash bloat): {unused}. "
+            "Fix: disable them in both sdkconfig.defaults and sim/lv_conf.h.",
         )
 
     def test_flex_and_grid_layouts_enabled_for_sim_and_firmware(self) -> None:

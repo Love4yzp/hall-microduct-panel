@@ -143,7 +143,9 @@ target_include_directories(sensecap_sim PRIVATE
     ${FW_ROOT}/main/wifi
     ${FW_ROOT}/main/util
     ${FW_ROOT}/main/rp2040
-    # 4. SDL2
+    # 4. LVGL bundled TJpgDec (used by showroom_photo_jpeg.c; works for both LVGL_DIR and FetchContent)
+    ${lvgl_SOURCE_DIR}/src
+    # 5. SDL2
     ${SDL2_INCLUDE_DIRS}
 )
 
@@ -162,9 +164,6 @@ target_link_libraries(sensecap_sim PRIVATE
 target_compile_options(sensecap_sim PRIVATE
     ${SDL2_CFLAGS_OTHER}
     -Wall
-    # showroom_photo_jpeg.c includes LVGL's bundled TJpgDec, which the simulator
-    # build does not expose on its public include path.
-    -I${LVGL_DIR}/src
     -Wno-unused-function
     -Wno-unused-variable
     -Wno-unused-parameter

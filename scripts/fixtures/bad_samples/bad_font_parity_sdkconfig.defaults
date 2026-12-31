@@ -1,0 +1,3 @@
+# Bad sample: firmware enables 14 and 24, but simulator lv_conf.h diverges.
+CONFIG_LV_FONT_DEFAULT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_24=y

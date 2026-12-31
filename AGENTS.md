@@ -1,114 +1,64 @@
 # PROJECT KNOWLEDGE BASE
 
-Scope: SenseCAP Indicator Home Assistant firmware, with emphasis on the ESP32S3 screen-side code.
+Scope: SenseCAP Indicator firmware (`ESP32-S3` screen/network/UI + `RP2040` sensor acquisition).
 
-## Stack
+## Stack & Boot
 
-- ESP-IDF v5.5.6 (fixed implementation baseline)
-- ESP32-S3 owns display, touch, Wi-Fi, Entity Core, Native API, MQTT, Home Assistant control logic, command console, display settings, and UART ingress from RP2040.
-- RP2040 owns onboard/Grove sensor acquisition.
-- LVGL 9 is managed by ESP Component Manager. Business tile pages live under `main/pages/` (LVGL 9 Flex/Grid + `page_style.h`), system modals live in domain slices under `main/`, reusable image/font assets live under `main/assets/`, and `sim/` runs the same UI code in a desktop SDL2 simulator.
-
-## Starter Project Guidance
-
-The SenseCAP Indicator starter project is a reference for Agent-Driven workflow, not a source of driver code for this firmware.
-
-Use these starter ideas:
-
-- Agent-readable project knowledge files.
-- Explicit module boundaries.
-- Small verification scripts.
-- A path toward no-hardware checks.
-
-Do not import starter BSP/display/touch/RP2040 driver code into this project unless a later scoped test proves a specific replacement is necessary. This repository's working firmware behavior is the source of truth.
-
-## Boot Sequence
-
-Start at `main/main.c`:
-
-1. `bsp_board_init()`
-2. `lv_port_init()`
-3. `view_event_init()`
-4. `indicator_view_init()`
-5. `indicator_model_init()`
-
-View initialization creates the dynamic `nav` tileview, display and HA config modals, `ha_control_binding`, business pages via `pages_register_all()`, the tile-0 Wi-Fi status icon, and the per-tile Settings gear button. `sim/main.c` runs the same hardware-free view sequence. Model initialization starts storage, button, display, RP2040, sensor, command, Entity Core, Home Assistant, and Native API logic. The shared MQTT lifecycle controller starts before Wi-Fi so early GOT_IP events cannot strand pending MQTT starts.
+- **ESP-IDF v5.5.6** (fixed baseline), **LVGL 9.6** (ESP Component Manager), desktop SDL2 simulator (`sim/`).
+- **Boot order (`main/main.c`)**: `bsp_board_init()` → `lv_port_init()` → `view_event_init()` → `indicator_view_init()` → `indicator_model_init()`.
+- Shared MQTT starts before Wi-Fi so early `GOT_IP` events cannot strand pending starts.
+- Detailed `main/` layout, LVGL 9 asset format, and compile/runtime troubleshooting live in [`main/AGENTS.md`](main/AGENTS.md).
 
 ## Where To Look
 
 | Task | Start Here |
 | --- | --- |
-| Customizing pages, entities, palette, icons, or fonts | `docs/customize-template.md` |
-| Showroom QA remote (MQTT `mdqa-showroom/v1` client) | contract: `tools/showroom/PROTOCOL.md` in suharvest/microduck-factory-qa (single source; read it, do not copy), `main/showroom/`, `main/pages/page_showroom*.c`; CJK charset from the runner lives in `main/showroom/runner_glyphs.txt`, regenerate fonts with `scripts/generate_showroom_fonts.py --runner-glyphs <file>` |
-| LED strip panel (WLED over the shared MQTT client) | `main/wled/wled_presets.h` (preset ids/i18n keys and topics; edit text in `main/i18n/i18n_strings.def` and rerun `scripts/generate_showroom_fonts.py`), `main/wled/`, `main/pages/page_wled.c`, `scripts/test_wled.py` |
-| Bilingual UI strings & language switch (`中文` / `English`) | `main/i18n/i18n_strings.def` (single table), `main/i18n/i18n.[ch]` (UI-free lookups + runner-key translation), `main/i18n/i18n_model.[ch]` (NVS `"lang"` + `RUNNING`/`ABORTING` guard), `scripts/test_i18n.py` |
-| Boot order | `main/main.c` |
-| Runtime module wiring | `main/indicator_model.c`, `main/indicator_view.c` |
-| Shared event ids and payloads | `main/view_data_types.h` |
-| Cross-domain event delivery | `main/view_event/view_event.h` |
-| Dynamic navigation (`nav_page_desc_t`, `nav_register_pages`) | `main/nav/nav.h`, `main/nav/nav.c` |
-| Customizable business pages & style tokens | `main/pages/pages.c`, `main/pages/page_style.h`, `main/pages/page_*.c` |
-| Page scaffold generator | `scripts/new_page.sh` |
-| LVGL image/font assets | `main/assets/` |
-| LVGL port and locking | `main/lv_port.h`, `main/lv_port.c` |
-| Desktop SDL2 simulator | `sim/main.c`, `sim/lv_conf.h`, `./dev sim`, `./dev sim-shot` |
-| Wi-Fi model/view | `main/wifi/` |
-| Settings modal & per-tile gear chrome | `main/settings/` |
-| MQTT controller | `main/mqtt/mqtt.c`, `main/mqtt/mqtt.h` |
-| Home Assistant model/view | `main/ha/` |
-| HA UI control binding engine | `main/ha/ha_control_binding.h`, `main/ha/ha_control_binding.c` |
-| HA entity identity and authoritative state | `main/ha/entity_registry.*`, `main/ha/entity_core.*` |
-| Native API, mDNS, Noise, and configuration | `main/ha/native_api*`, `main/ha/native_config.*`, `main/ha/README.md` |
-| Display settings | `main/display/` |
-| RP2040 UART ingress | `main/rp2040/rp2040.c`, `main/rp2040/rp2040.h` |
-| Built-in sensor cache/parser (UI-free) | `main/sensor/` |
-| Local development checks | `scripts/dev_check.py`, `scripts/architecture_scan.py`, `scripts/test_pages_layout_and_fonts.py` |
+| Customizing pages, entities, palette, icons, or fonts | `docs/customize-template.md`, `scripts/new_page.sh` |
+| Showroom QA remote (`mdqa-showroom/v1`) | protocol: `tools/showroom/PROTOCOL.md` in `suharvest/microduck-factory-qa` (single source; do not copy); code: `main/showroom/`, `main/pages/page_showroom*.c`; pad keys: `docs/showroom-pad-keys.json`; CJK fonts: `scripts/generate_showroom_fonts.py --runner-glyphs main/showroom/runner_glyphs.txt` |
+| LED strip panel (WLED over shared MQTT) | `main/wled/wled_presets.h`, `main/wled/`, `main/pages/page_wled.c` |
+| Bilingual UI (`中文` / `English`) | `main/i18n/i18n_strings.def` (single table), `main/i18n/i18n.[ch]`, `main/i18n/i18n_model.[ch]` |
+| Boot & wiring | `main/main.c`, `main/indicator_view.c`, `main/indicator_model.c` |
+| Events & payloads | `main/view_data_types.h`, `main/view_event/view_event.h` |
+| Navigation & business pages | `main/nav/nav.[ch]`, `main/pages/pages.c`, `main/pages/page_style.h` |
+| HA Entity Core, MQTT, Native API & bindings | `main/ha/entity_registry.*`, `main/ha/entity_core.*`, `main/ha/ha_control_binding.[ch]`, `main/ha/README.md` |
+| System domains | `main/wifi/`, `main/settings/`, `main/mqtt/`, `main/display/`, `main/rp2040/`, `main/sensor/` |
+| Simulator & headless preview | `sim/main.c`, `sim/lv_conf.h`, `./dev sim`, `./dev sim-shot` |
+| CI/CD & branch protection | `.github/workflows/firmware.yml`, `docs/ci-cd.md` |
 
-## Architecture Rules
+## Architecture Invariants
 
-- Preserve current product behavior unless a task explicitly says otherwise.
-- ESP32S3 receives sensor data from RP2040. Do not add direct Grove drivers on ESP32S3.
-- Current runtime domains live in vertical slices such as `main/ha/`, `main/wifi/`, `main/sensor/`, `main/display/`, `main/rp2040/`, `main/mqtt/`, `main/storage/`, `main/cmd/`, and `main/btn/`; do not reintroduce legacy compatibility layers.
-- View/screen files (`*_view.c`, `*_screen.c`, `main/pages/*.[ch]`, `main/ha/ha_control_binding.[ch]`) may call LVGL APIs. Model files (`main/sensor/sensor_model.c`, `entity_core.c`, transport adapters, etc.) remain UI-free and must not gain LVGL object ownership.
-- Maintain the Frozen Base vs Customizable Template boundary (`docs/customize-template.md`): `main/nav/` never includes `pages/` or `ha/`; `main/pages/` never includes hardware/transport internals (`mqtt_client.h`, `esp_wifi*.h`, `esp_netif*.h`, `bsp_*.h`, `driver/*.h`, `native_api*.h`, `entity_core.h`).
-- Business pages under `main/pages/*.c` use `page_style.h` + LVGL 9 Flex/Grid (`static const int32_t` grid arrays) with zero `lv_obj_set_pos()` calls. Keep enabled Montserrat font sizes in exact 1:1 parity between `sdkconfig.defaults` and `sim/lv_conf.h`.
-- Background tasks and event handlers must update LVGL through the documented LVGL lock/deferral pattern for the current code.
-- Cross-domain `VIEW_EVENT_*` traffic must use `view_event.h`; queue, timeout,
-  retry, coalescing, and transport details belong inside that deep module.
-- Entity Registry defines the stable 4 sensor/6 switch/2 number identities; Entity Core owns their RAM state. Accepted local control commands remain applied while MQTT or Home Assistant is offline. Transport-specific identifiers and I/O stay in their adapters.
-- MQTT and Native API have independent enable keys and lifecycles and may run together. With no `native-enabled` NVS key, Native defaults to enabled; an explicit stored false disables it. Fresh MQTT enablement still requires a valid stored broker configuration.
-- `view_data_wifi_st.has_ip` gates LAN transports and mDNS. `is_network` is only the public-Internet ping result.
-- Control values and sensor validity are runtime RAM state, not persisted NVS state. Transport restart or reconnect must not reset Entity Core.
-- MQTT topics and Home Assistant payload compatibility are product behavior. Native without a PSK is plaintext and unauthenticated; configuring a PSK makes Noise mandatory. See `main/ha/README.md` before changing this security boundary.
-- Keep runtime refactors incremental; this project should remain buildable after each patch.
+- **Domain boundaries**: Vertical slices under `main/<domain>/`. ESP32-S3 receives sensors from RP2040 (no direct Grove drivers on ESP32-S3). Views (`*_view.c`, `*_screen.c`, `main/pages/`, `ha_control_binding.[ch]`) own LVGL; models and transport adapters stay UI-free.
+- **Template boundary**: `main/nav/` never includes `pages/` or `ha/`; `main/pages/` never includes hardware/transport internals and uses Flex/Grid (`static const int32_t` arrays) with zero `lv_obj_set_pos()`.
+- **Events & locking**: All cross-domain `VIEW_EVENT_*` traffic goes through `view_event.h`; background tasks update LVGL via `lv_port_sem_take()` / `lv_port_sem_give()`.
+- **HA state & security**: `entity_core` owns RAM-only runtime state (survives transport reconnects; local commands stay applied offline). MQTT and Native API have independent enable keys; `view_data_wifi_st.has_ip` gates LAN transports/mDNS (`is_network` is public Internet only). Native without PSK is plaintext; configuring a PSK makes Noise mandatory (`main/ha/README.md`).
+- **Build hygiene**: `./dev build` cleans `build/` by default (`--no-clean` for incremental); preserve clean-by-default.
 
-## Verification
+## Single Verification Entry Point
 
-Preferred local checks:
+Run all host gates (architecture scan, layout/font parity, i18n, protocol, bad-sample regressions, simulator smoke) through **one** command:
 
 ```bash
 SIM_SMOKE_REQUIRE=1 python3 scripts/dev_check.py --skip-build
+```
+
+Full check including clean ESP32-S3 firmware build:
+
+```bash
 python3 scripts/dev_check.py
 ```
 
-Simulator preview and headless screenshots:
+Visual check (interactive / headless PNGs): `./dev sim` · `./dev sim-shot`. Firmware build only: `./dev build`.
 
-```bash
-./dev sim
-./dev sim-shot
-```
+## Rule Hardening (L1–L4)
 
-Targeted checks:
+`AGENTS.md` teaches **how** to work; executable checks in `scripts/dev_check.py` and CI (`.github/workflows/firmware.yml` + `main` branch protection) prevent **mistakes**. Do not bloat `AGENTS.md` with long lists of "must/never" prose—promote recurring rules to code.
 
-```bash
-python3 scripts/architecture_scan.py
-python3 scripts/test_pages_layout_and_fonts.py
-```
-
-The firmware build path is:
-
-```bash
-./dev build
-```
-
-`./dev build` deletes `build/` before building by default (pass `--no-clean` for an incremental build). Preserve this clean-by-default behavior unless the user explicitly approves changing it.
+- **When to harden**:
+  - **1× redline** (hardware safety, data loss, release drift, secret leak, unconfirmed hardware prompt) → harden immediately.
+  - **2–3× recurring friction** (font/layout drift, hardcoded i18n, boundary import, missed command error) → harden into a check.
+  - **Never harden** exploratory prototypes, unsettled aesthetics, or one-off experiments.
+- **4-step bug-hardening loop**:
+  1. **Keep the bad sample** under `scripts/fixtures/bad_samples/` before fixing.
+  2. **Write the regression check** (in `scripts/test_bad_samples.py` or the domain's `scripts/test_*.py`): confirm it fails on the bad sample and passes after the fix.
+  3. **Make errors actionable**: state *where it failed + expected state + how to fix*.
+  4. **Wire into `scripts/dev_check.py`**: `test_project_knowledge.py` blocks any unregistered `scripts/test_*.py` / `scripts/verify_*.py`.
